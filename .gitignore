@@ -1,0 +1,7 @@
+# 音源は入れない(端末から読み込む)
+*.m4a
+*.mp3
+*.wav
+*.aac
+*__meta.json
+.DS_Store
