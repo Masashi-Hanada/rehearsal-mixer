@@ -69,25 +69,16 @@ select{width:100%;margin-top:8px}
 </div>
 
 <div class="tempo" id="startBox">
-  <div class="top"><span>Start point</span><span class="bpm" id="startText">0:00.0</span></div>
+  <div class="top"><span>Start point</span><span class="bpm" id="startText">0:00.00 (beat 1)</span></div>
   <div class="row">
-    <button id="startMinus" disabled aria-label="Move start point back 1 second">−1 s</button>
-    <button id="startSet" disabled style="flex:1" title="Use the current position as the start point">Set to current position</button>
-    <button id="startPlus" disabled aria-label="Move start point forward 1 second">+1 s</button>
+    <button id="startM4" disabled style="flex:1" aria-label="Move start point back 4 beats">−4 beats</button><button id="startM1" disabled style="flex:1" aria-label="Move start point back 1 beat">−1 beat</button>
+    <button id="startP1" disabled style="flex:1" aria-label="Move start point forward 1 beat">+1 beat</button><button id="startP4" disabled style="flex:1" aria-label="Move start point forward 4 beats">+4 beats</button>
   </div>
-  <div class="row" style="margin-top:8px"><button id="startReset" disabled>Reset start point</button></div>
-  <p class="help">Play and Stop start from this point. Click and backing tracks stay in sync.</p>
-</div>
-
-<div class="tempo" id="coffBox">
-  <div class="top"><span>Click offset</span><span class="bpm" id="coffText">0 ms</span></div>
-  <input type="range" id="coff" min="-500" max="500" step="1" value="0" disabled style="width:100%" aria-label="Click offset in milliseconds">
-  <div class="row" style="margin-top:4px">
-    <button id="coffM10" disabled style="flex:1">−10</button><button id="coffM1" disabled style="flex:1">−1</button>
-    <button id="coffP1" disabled style="flex:1">+1</button><button id="coffP10" disabled style="flex:1">+10</button>
+  <div class="row" style="margin-top:8px">
+    <button id="startSet" disabled style="flex:1" title="Use the nearest click beat to the current position as the start point">Set to current position</button>
+    <button id="startReset" disabled>Reset</button>
   </div>
-  <div class="row" style="margin-top:8px"><button id="coffReset" disabled>Reset click offset</button></div>
-  <p class="help">Moves only the click, in milliseconds you hear. + = later, − = earlier. The backing tracks stay where they are.</p>
+  <p class="help">The start point always sits on a click beat, so the click hits right when you press Play. Play and Stop start from here. Click and backing tracks stay in sync.</p>
 </div>
 
 <div id="chs"></div>
@@ -113,7 +104,7 @@ class MixerProc extends AudioWorkletProcessor{
     this.stems=[null,null,null,null,null,null]; this.N=0; this.mixD=null;
     this.gain=new Float32Array(7).fill(0.8); this.cur=new Float32Array(7);
     this.rmode=false; this.rate=1; this.direct=true; this.playing=false; this.pos=0;
-    this.clicks=new Float64Array(0); this.cbase=this.clicks; this.coff=0; this.acc=new Uint8Array(0); this.ci=0; this.wci=0;
+    this.clicks=new Float64Array(0); this.acc=new Uint8Array(0); this.ci=0; this.wci=0;
     this.blips=[]; this.sched=[];
     this.a=0; this.prevS=-1; this.synthCount=0; this.emit=0;
     this.fl=new Float32Array(MASK+1); this.fr_=new Float32Array(MASK+1); this.fh=0; this.fcnt=0;
@@ -126,19 +117,16 @@ class MixerProc extends AudioWorkletProcessor{
     switch(m.type){
       case 'clear': this.stems=[null,null,null,null,null,null]; this.N=0; this.mixD=null; this.playing=false; this.pos=0; this.resetStretch(); break;
       case 'stem': this.stems[m.i]=m.data; if(m.data.length>this.N) this.N=m.data.length; break;
-      case 'clicks': this.cbase=m.times; this.acc=m.acc; this.shiftClicks(); this.relocate(this.pos); break;
-      case 'coff': { this.coff=m.v; this.shiftClicks(); this.ci=lowerBound(this.clicks,this.pos); this.wci=lowerBound(this.clicks,this.a); this.sched=[]; break; }
+      case 'clicks': this.clicks=m.times; this.acc=m.acc; this.relocate(this.pos); break;
       case 'done': this.buildMixD(); this.port.postMessage({type:'ready'}); break;
       case 'gains': this.gain.set(m.g); break;
       case 'rmode': this.rmode=!!m.v; break;
-      case 'rate': { const p=this.currentPos(); this.rate=m.v; this.direct=Math.abs(m.v-1)<0.002; this.shiftClicks(); this.relocate(p); break; }
+      case 'rate': { const p=this.currentPos(); this.rate=m.v; this.direct=Math.abs(m.v-1)<0.002; this.relocate(p); break; }
       case 'play': if(this.N){ this.relocate(this.pos>=this.N-G-T-8?0:this.pos); this.playing=true; } break;
       case 'pause': this.pos=this.currentPos(); this.playing=false; this.resetStretch(); this.post(); break;
       case 'seek': this.relocate(Math.max(0,Math.min(this.N-1,m.v))); this.post(); break;
     }
   }
-  // クリックだけをずらす(各パートの音は動かさない)。coff は聞こえる時間(実時間)のサンプル数。曲の時間に直すためテンポ倍率を掛ける
-  shiftClicks(){ const b=this.cbase, c=new Float64Array(b.length), d=this.coff*(this.direct?1:this.rate); for(let i=0;i<b.length;i++) c[i]=b[i]+d; this.clicks=c; }
   buildMixD(){
     const n=Math.floor(this.N/D); const x=new Float32Array(n+HS/D+4);
     for(const st of this.stems){ if(!st) continue; for(let i=0;i<n;i++){let s=0;for(let k=0;k<D;k++)s+=st[i*D+k];x[i]+=s;} }
@@ -260,8 +248,8 @@ let playing=false,loaded=false,durSec=0,posSample=0,loadToken=0;
 
 // ---- 保存(音量・ミュート・ソロ・テンポ・R) ----
 const KEY=t=>"rehearsal-mixer-pwa:"+t;
-function defaultState(){const s={rate:1,r:false,start:0,coff:0};PARTS.forEach(p=>s[p.key]={vol:p.key==="click"?0.7:0.8,mute:false,solo:false});return s;}
-function loadState(t){const d=defaultState();try{const s=JSON.parse(localStorage.getItem(KEY(t))||"null");if(s){if(typeof s.rate==="number")d.rate=Math.min(1.4,Math.max(0.6,s.rate));d.r=!!s.r;if(typeof s.start==="number"&&s.start>=0)d.start=s.start;if(typeof s.coff==="number")d.coff=Math.min(500,Math.max(-500,Math.round(s.coff)));PARTS.forEach(p=>{if(s[p.key])Object.assign(d[p.key],s[p.key]);});}}catch(e){}return d;}
+function defaultState(){const s={rate:1,r:false,start:0};PARTS.forEach(p=>s[p.key]={vol:p.key==="click"?0.7:0.8,mute:false,solo:false});return s;}
+function loadState(t){const d=defaultState();try{const s=JSON.parse(localStorage.getItem(KEY(t))||"null");if(s){if(typeof s.rate==="number")d.rate=Math.min(1.4,Math.max(0.6,s.rate));d.r=!!s.r;if(typeof s.start==="number"&&s.start>=0)d.start=s.start;PARTS.forEach(p=>{if(s[p.key])Object.assign(d[p.key],s[p.key]);});}}catch(e){}return d;}
 function saveState(){try{localStorage.setItem(KEY(cur),JSON.stringify(state));}catch(e){}}
 
 const fmt=t=>{t=Math.max(0,Math.floor(t));return Math.floor(t/60)+":"+String(t%60).padStart(2,"0");};
@@ -352,7 +340,6 @@ function sendParams(){
   node.port.postMessage({type:"gains",g:gainsArr()});
   node.port.postMessage({type:"rmode",v:state.r});
   node.port.postMessage({type:"rate",v:state.rate});
-  node.port.postMessage({type:"coff",v:state.coff*ctx.sampleRate/1000});
 }
 
 // ---- UI ----
@@ -385,46 +372,47 @@ function setBpm(bpm){
   state.rate=Math.min(1.4,Math.max(0.6,bpm/meta.bpm));
   updateTempoUI(); node&&node.port.postMessage({type:"rate",v:state.rate}); saveState();
 }
-function fmtT(t){t=Math.max(0,t);const m=Math.floor(t/60);return m+":"+(t-m*60).toFixed(1).padStart(4,"0");}
+function fmtT(t){t=Math.max(0,t);const m=Math.floor(t/60);return m+":"+(t-m*60).toFixed(2).padStart(5,"0");}
+// ---- The start point always sits on a click beat ----
+function nearestBeat(sec){
+  const c=meta&&meta.click_times_sec; if(!c||!c.length) return -1;
+  let lo=0,hi=c.length-1; while(lo<hi){const m=(lo+hi)>>1; if(c[m]<sec) lo=m+1; else hi=m;}
+  return (lo>0&&sec-c[lo-1]<=c[lo]-sec)?lo-1:lo;
+}
 function startSample(){return Math.floor((state&&state.start||0)*(ctx?ctx.sampleRate:44100));}
 function goToStart(){ if(!node) return; const v=startSample(); posSample=v; node.port.postMessage({type:"seek",v}); updateTime(); }
-function updateStartUI(){ $("startText").textContent=fmtT(state?state.start:0); }
-function setStart(sec){
-  if(!loaded) return; state.start=Math.min(Math.max(0,durSec-1),Math.max(0,sec)); updateStartUI(); saveState();
+function updateStartUI(){ const b=state?nearestBeat(state.start):-1; $("startText").textContent=fmtT(state?state.start:0)+(b>=0?` (beat ${b+1})`:""); }
+function setStartBeat(i){
+  const c=meta&&meta.click_times_sec; if(!loaded||!c||!c.length) return;
+  let last=c.length-1; while(last>0&&c[last]>durSec-1) last--;
+  i=Math.min(last,Math.max(0,i)); state.start=c[i]; updateStartUI(); saveState();
   if(!playing) goToStart();
 }
-function updateCoffUI(){ const v=state?state.coff:0; $("coff").value=v; $("coffText").textContent=(v>0?"+":v<0?"−":"")+Math.abs(v)+" ms"; }
-function setCoff(ms){
-  if(!state) return; state.coff=Math.min(500,Math.max(-500,Math.round(ms))); updateCoffUI(); saveState();
-  node&&node.port.postMessage({type:"coff",v:state.coff*ctx.sampleRate/1000});
-}
+function setStart(sec){ setStartBeat(nearestBeat(sec)); }
+function moveStart(d){ setStartBeat(nearestBeat(state.start)+d); }
 function updateTime(){
   const sr=ctx?ctx.sampleRate:44100; const t=posSample/sr;
   if(!seeking){$("tcur").textContent=fmt(t); if(durSec)$("seek").value=Math.round(t/durSec*1000);}
 }
-function setEnabled(on){["play","stop","seek","rate","rateReset","rbtn","bpmMinus","bpmPlus","export","startMinus","startPlus","startSet","startReset","coff","coffM10","coffM1","coffP1","coffP10","coffReset"].forEach(id=>$(id).disabled=!on);}
+function setEnabled(on){["play","stop","seek","rate","rateReset","rbtn","bpmMinus","bpmPlus","export","startM4","startM1","startP1","startP4","startSet","startReset"].forEach(id=>$(id).disabled=!on);}
 
 $("rate").oninput=()=>{ if(!meta) return; state.rate=Math.min(1.4,Math.max(0.6,parseFloat($("rate").value)/meta.bpm)); $("bpmText").textContent=`${(meta.bpm*state.rate).toFixed(1)} BPM (original ${meta.bpm.toFixed(1)}, ${Math.round(state.rate*100)}%)`; node&&node.port.postMessage({type:"rate",v:state.rate}); };
 $("rate").onchange=saveState;
 $("bpmMinus").onclick=()=>setBpm(meta.bpm*state.rate-0.5);
 $("bpmPlus").onclick=()=>setBpm(meta.bpm*state.rate+0.5);
 $("rateReset").onclick=()=>setBpm(meta.bpm);
-$("startMinus").onclick=()=>setStart(state.start-1);
-$("startPlus").onclick=()=>setStart(state.start+1);
+$("startM4").onclick=()=>moveStart(-4);
+$("startM1").onclick=()=>moveStart(-1);
+$("startP1").onclick=()=>moveStart(1);
+$("startP4").onclick=()=>moveStart(4);
 $("startSet").onclick=()=>setStart(posSample/ctx.sampleRate);
-$("startReset").onclick=()=>setStart(0);
-$("coff").oninput=()=>setCoff(parseFloat($("coff").value));
-$("coffM10").onclick=()=>setCoff(state.coff-10);
-$("coffM1").onclick=()=>setCoff(state.coff-1);
-$("coffP1").onclick=()=>setCoff(state.coff+1);
-$("coffP10").onclick=()=>setCoff(state.coff+10);
-$("coffReset").onclick=()=>setCoff(0);
+$("startReset").onclick=()=>setStartBeat(0);
 $("rbtn").onclick=()=>{state.r=!state.r;updateTempoUI();node&&node.port.postMessage({type:"rmode",v:state.r});saveState();};
 
 // ---- 1曲ずつ読み込み(前の曲は捨てる) ----
 async function loadSong(title){
   const token=++loadToken; setEnabled(false); loaded=false; playing=false; $("play").textContent="Play";
-  cur=title; state=loadState(title); meta=null; updateStartUI(); updateCoffUI(); posSample=0; durSec=0; $("tcur").textContent="0:00"; $("tdur").textContent="0:00"; $("seek").value=0;
+  cur=title; state=loadState(title); meta=null; updateStartUI(); posSample=0; durSec=0; $("tcur").textContent="0:00"; $("tdur").textContent="0:00"; $("seek").value=0;
   buildChannels(); updateTempoUI();
   const s=songs.get(title);
   try{
@@ -444,7 +432,9 @@ async function loadSong(title){
     const times=Float64Array.from(meta.click_times_sec,t=>t*sr); const acc=Uint8Array.from(meta.click_accent,x=>x?1:0);
     node.port.postMessage({type:"clicks",times,acc},[times.buffer,acc.buffer]);
     node.port.postMessage({type:"done"}); sendParams();
-    durSec=N/sr; $("tdur").textContent=fmt(durSec); loaded=true; setEnabled(true); updateStartUI(); goToStart();
+    durSec=N/sr; $("tdur").textContent=fmt(durSec); loaded=true; setEnabled(true);
+    { const b=nearestBeat(state.start); if(b>=0) state.start=meta.click_times_sec[b]; }   // a start point saved earlier snaps to a beat
+    updateStartUI(); goToStart();
     $("status").textContent="Ready.";
   }catch(e){ $("status").textContent="Load failed: "+(e&&e.message||e); }
 }
@@ -471,7 +461,6 @@ async function exportMp3(){
     }
     const times=Float64Array.from(m0.click_times_sec,t=>t*sr), acc=Uint8Array.from(m0.click_accent,x=>x?1:0);
     on.port.postMessage({type:"clicks",times,acc},[times.buffer,acc.buffer]);
-    on.port.postMessage({type:"coff",v:st0.coff*sr/1000});
     on.port.postMessage({type:"gains",g:gainsArr()}); on.port.postMessage({type:"rmode",v:st0.r}); on.port.postMessage({type:"rate",v:st0.rate});
     on.port.postMessage({type:"play"}); on.port.postMessage({type:"done"});
     await ready; out.textContent="Rendering… mixing";
