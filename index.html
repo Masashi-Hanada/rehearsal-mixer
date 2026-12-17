@@ -218,9 +218,9 @@ registerProcessor('rehearsal-mixer',MixerProc);
 "use strict";
 const PARTS=[
   {key:"click",label:"クリック",idx:6},{key:"drums",label:"ドラム",idx:0},{key:"bass",label:"ベース",idx:1},
-  {key:"guitar",label:"ギター",idx:2},{key:"piano",label:"ピアノ",idx:3},{key:"other",label:"その他",idx:4},{key:"vocals",label:"ボーカル",idx:5}
+  {key:"guitar",label:"ギター",idx:2},{key:"other",label:"その他",idx:4},{key:"vocals",label:"ボーカル",idx:5}
 ];
-const STEMKEYS=["drums","bass","guitar","piano","other","vocals"];
+const STEMKEYS=["drums","bass","guitar","other","vocals"]; // ピアノは使わない(エンジン側のスロット3は空のまま)
 const $=id=>document.getElementById(id);
 let ctx=null,node=null,workletReady=false;
 let songs=new Map();            // 曲名 -> {files:{part:File}, meta:File}
@@ -349,13 +349,13 @@ async function loadSong(title){
     meta=JSON.parse(await s.meta.text()); updateTempoUI();
     const sr=ctx.sampleRate; let N=0;
     for(let i=0;i<STEMKEYS.length;i++){
-      const k=STEMKEYS[i]; $("status").textContent=`読み込み中 ${i+1}/6: ${PARTS.find(p=>p.key===k).label}`;
+      const k=STEMKEYS[i]; const si=PARTS.find(p=>p.key===k).idx; $("status").textContent=`読み込み中 ${i+1}/${STEMKEYS.length}: ${PARTS.find(p=>p.key===k).label}`;
       const ab=await s.files[k].arrayBuffer(); if(token!==loadToken) return;
       const buf=await ctx.decodeAudioData(ab); if(token!==loadToken) return;
       const ch0=buf.getChannelData(0), nch=buf.numberOfChannels, len=buf.length;
       const q=new Int16Array(len);
       for(let j=0;j<len;j++){let v=ch0[j]; if(nch>1)v=(v+buf.getChannelData(1)[j])*0.5; q[j]=Math.max(-32768,Math.min(32767,Math.round(v*32767)));}
-      node.port.postMessage({type:"stem",i,data:q},[q.buffer]); N=Math.max(N,len);
+      node.port.postMessage({type:"stem",i:si,data:q},[q.buffer]); N=Math.max(N,len);
     }
     const times=Float64Array.from(meta.click_times_sec,t=>t*sr); const acc=Uint8Array.from(meta.click_accent,x=>x?1:0);
     node.port.postMessage({type:"clicks",times,acc},[times.buffer,acc.buffer]);
