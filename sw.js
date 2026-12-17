@@ -1,5 +1,5 @@
 // アプリ本体だけをキャッシュする。音源はキャッシュしない(端末のファイルから読み込む)。
-const CACHE = "rehearsal-mixer-v8";
+const CACHE = "rehearsal-mixer-v9";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./lame.min.js", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./apple-touch-icon.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
