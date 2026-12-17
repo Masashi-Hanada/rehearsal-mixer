@@ -49,6 +49,7 @@ select{width:100%;margin-top:8px}
 <body>
 <h1>Rehearsal Mixer</h1>
 <button class="pick" id="pick">Load audio files from this device</button>
+<button id="forget" hidden style="width:100%;margin-top:6px">Remove stored audio from this device</button>
 <input type="file" id="files" multiple accept=".m4a,.json,audio/*,application/json" hidden>
 <select id="song" aria-label="Song" disabled><option>Load files to choose a song</option></select>
 <div class="status" id="status">Choose the song files (…__drums.m4a etc.) and …__meta.json from the Files app. You can select all songs at once.</div>
@@ -253,11 +254,24 @@ const fmt=t=>{t=Math.max(0,Math.floor(t));return Math.floor(t/60)+":"+String(t%6
 
 // ---- ファイルの読み込み(端末から) ----
 $("pick").onclick=()=>$("files").click();
-$("files").onchange=e=>{
-  const re=/^(.+)__(drums|bass|guitar|piano|other|vocals|meta)\.(m4a|mp3|wav|aac|json)$/i;
+// ---- Keep the audio in this app (IndexedDB) so it need not be picked every time ----
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open("rehearsal-mixer-files",1);r.onupgradeneeded=()=>r.result.createObjectStore("f");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
+function idbTx(db,mode,fn){return new Promise((res,rej)=>{const t=db.transaction("f",mode),r=fn(t.objectStore("f"));t.oncomplete=()=>res(r&&r.result);t.onerror=t.onabort=()=>rej(t.error);});}
+class Stored{
+  constructor(name){this.name=name;}
+  async arrayBuffer(){return idbTx(await idb(),"readonly",st=>st.get(this.name));}
+  async text(){return new TextDecoder().decode(await this.arrayBuffer());}
+}
+async function saveFiles(list){
+  const db=await idb(); await idbTx(db,"readwrite",st=>st.clear());
+  let i=0; for(const f of list){ $("status").textContent=`Saving to this device… ${++i}/${list.length}`; const ab=await f.arrayBuffer(); await idbTx(db,"readwrite",st=>st.put(ab,f.name)); }
+  try{ if(navigator.storage&&navigator.storage.persist) await navigator.storage.persist(); }catch(e){}
+}
+const NAME_RE=/^(.+)__(drums|bass|guitar|piano|other|vocals|meta)\.(m4a|mp3|wav|aac|json)$/i;
+function showSongs(list,note){
   songs=new Map(); let ignored=0;
-  for(const f of e.target.files){
-    const m=re.exec(f.name); if(!m){ignored++;continue;}
+  for(const f of list){
+    const m=NAME_RE.exec(f.name); if(!m){ignored++;continue;}
     const t=m[1]; if(!songs.has(t)) songs.set(t,{files:{},meta:null});
     if(m[2].toLowerCase()==="meta") songs.get(t).meta=f; else songs.get(t).files[m[2].toLowerCase()]=f;
   }
@@ -265,10 +279,22 @@ $("files").onchange=e=>{
   const names=[...songs.keys()].sort((a,b)=>a.localeCompare(b,"ja",{numeric:true}));
   const ph=document.createElement("option"); ph.value=""; ph.textContent=names.length?"Choose a song…":"No readable files"; ph.disabled=true; ph.selected=true; sel.appendChild(ph);
   names.forEach(t=>{const s=songs.get(t); const ok=STEMKEYS.every(k=>s.files[k])&&s.meta; const o=document.createElement("option"); o.value=t; o.textContent=t.replace(/_/g," ")+(ok?"":" (files missing)"); o.disabled=!ok; sel.appendChild(o);});
-  sel.disabled=!names.length;
-  $("status").textContent=names.length?`Found ${names.length} song(s). Choose one; only that song is loaded.`+(ignored?` (${ignored} file(s) with unrecognized names ignored)`:""):"No files named like \"Song__drums.m4a\" were found.";
-  e.target.value="";
+  sel.disabled=!names.length; $("forget").hidden=!names.length;
+  $("status").textContent=names.length?`${note} ${names.length} song(s). Choose one; only that song is loaded.`+(ignored?` (${ignored} file(s) with unrecognized names ignored)`:""):"No files named like \"Song__drums.m4a\" were found.";
+  return names.length;
+}
+$("files").onchange=async e=>{
+  const list=[...e.target.files]; e.target.value="";
+  if(!showSongs(list,"Found")) return;
+  try{ await saveFiles(list.filter(f=>NAME_RE.test(f.name))); $("status").textContent="Saved to this device. Next time the songs appear automatically. Choose a song."; }
+  catch(err){ $("status").textContent="Could not save to this device ("+(err&&err.message||err)+"). You can still use the songs now."; }
 };
+$("forget").onclick=async()=>{
+  try{ await idbTx(await idb(),"readwrite",st=>st.clear()); }catch(e){}
+  songs=new Map(); $("song").innerHTML="<option>Load files to choose a song</option>"; $("song").disabled=true; $("forget").hidden=true;
+  $("status").textContent="Stored audio removed from this device.";
+};
+(async()=>{ try{ const db=await idb(); const keys=await idbTx(db,"readonly",st=>st.getAllKeys()); if(keys&&keys.length) showSongs(keys.map(k=>new Stored(k)),"Restored"); }catch(e){} })();
 $("song").onchange=e=>loadSong(e.target.value);
 
 // ---- 音声エンジン ----
