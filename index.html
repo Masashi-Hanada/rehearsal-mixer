@@ -306,6 +306,7 @@ function showSongs(list,note){
   songs=new Map(); let ignored=0;
   for(const f of list){
     const m=NAME_RE.exec(f.name); if(!m){ignored++;continue;}
+    if(m[2].toLowerCase()==="piano") continue;   // piano is not used: not listed, not saved
     const t=m[1]; if(!songs.has(t)) songs.set(t,{files:{},meta:null});
     if(m[2].toLowerCase()==="meta") songs.get(t).meta=f; else songs.get(t).files[m[2].toLowerCase()]=f;
   }
@@ -320,7 +321,7 @@ function showSongs(list,note){
 $("files").onchange=async e=>{
   const list=[...e.target.files]; e.target.value="";
   if(!showSongs(list,"Found")) return;
-  try{ await saveFiles(list.filter(f=>NAME_RE.test(f.name))); $("status").textContent="Saved to this device. Next time the songs appear automatically. Choose a song."; }
+  try{ await saveFiles(list.filter(f=>NAME_RE.test(f.name)&&!/__piano\./i.test(f.name))); $("status").textContent="Saved to this device. Next time the songs appear automatically. Choose a song."; }
   catch(err){ $("status").textContent="Could not save to this device ("+(err&&err.message||err)+"). You can still use the songs now."; }
 };
 $("forget").onclick=async()=>{
