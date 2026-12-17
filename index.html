@@ -297,7 +297,7 @@ class Stored{
   async text(){return new TextDecoder().decode(await this.arrayBuffer());}
 }
 async function saveFiles(list){
-  const db=await idb(); await idbTx(db,"readwrite",st=>st.clear());
+  const db=await idb();   // keeps what is already stored; only files with the same name are overwritten
   let i=0; for(const f of list){ $("status").textContent=`Saving to this device… ${++i}/${list.length}`; const ab=await f.arrayBuffer(); await idbTx(db,"readwrite",st=>st.put(ab,f.name)); }
   try{ if(navigator.storage&&navigator.storage.persist) await navigator.storage.persist(); }catch(e){}
 }
@@ -321,7 +321,12 @@ function showSongs(list,note){
 $("files").onchange=async e=>{
   const list=[...e.target.files]; e.target.value="";
   if(!showSongs(list,"Found")) return;
-  try{ await saveFiles(list.filter(f=>NAME_RE.test(f.name)&&!/__piano\./i.test(f.name))); $("status").textContent="Saved to this device. Next time the songs appear automatically. Choose a song."; }
+  try{
+    const add=list.filter(f=>NAME_RE.test(f.name)&&!/__piano\./i.test(f.name));
+    await saveFiles(add);
+    const keys=await idbTx(await idb(),"readonly",st=>st.getAllKeys());
+    showSongs(keys.map(k=>new Stored(k)),`Saved ${add.length} file(s) to this device (files with the same name were replaced).`);
+  }
   catch(err){ $("status").textContent="Could not save to this device ("+(err&&err.message||err)+"). You can still use the songs now."; }
 };
 $("forget").onclick=async()=>{
