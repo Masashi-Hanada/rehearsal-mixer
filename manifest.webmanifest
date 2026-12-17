@@ -1,14 +1,14 @@
 {
-  "name": "リハ用ミキサー",
-  "short_name": "リハミキサー",
-  "description": "バンドのリハ用。パートごとの音量・ミュート・ソロ。音源は端末から読み込みます。",
+  "name": "Rehearsal Mixer",
+  "short_name": "Rehearsal Mixer",
+  "description": "Band rehearsal mixer: per-part volume, mute and solo, tempo change without pitch change. Audio is loaded from your device.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#14161a",
   "theme_color": "#14161a",
-  "lang": "ja",
+  "lang": "en",
   "icons": [
     {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
     {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
