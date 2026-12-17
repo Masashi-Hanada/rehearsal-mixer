@@ -44,6 +44,7 @@ select{width:100%;margin-top:8px}
 #seek{width:100%;height:36px}
 .time{display:flex;justify-content:space-between;color:var(--sub);font-size:14px;font-variant-numeric:tabular-nums}
 .pick{width:100%;font-weight:700}
+.tight{min-width:0;padding:10px 2px}
 </style>
 </head>
 <body>
@@ -81,6 +82,25 @@ select{width:100%;margin-top:8px}
   <p class="help">The start point always sits on a click beat, so the click hits right when you press Play. Play and Stop start from here. Click and backing tracks stay in sync.</p>
 </div>
 
+<div class="tempo" id="cstartBox">
+  <div class="top"><span>Click offset</span><span class="bpm" id="cdelayText">0 ms (off)</span></div>
+  <div class="row">
+    <input type="number" id="cdelayIn" min="0" max="60000" step="1" value="0" inputmode="numeric" disabled style="flex:1;width:0;min-width:0;font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px" aria-label="Click offset in milliseconds">
+    <span>ms</span><button id="cReset" class="tight" disabled style="width:4.5em">Reset</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="cDm100" class="tight" disabled style="flex:1 1 0">−100</button><button id="cDm10" class="tight" disabled style="flex:1 1 0">−10</button><button id="cDm1" class="tight" disabled style="flex:1 1 0">−1</button>
+    <button id="cDp1" class="tight" disabled style="flex:1 1 0">+1</button><button id="cDp10" class="tight" disabled style="flex:1 1 0">+10</button><button id="cDp100" class="tight" disabled style="flex:1 1 0">+100</button>
+  </div>
+  <p class="help">The click is muted for this many milliseconds after Play, then switches on. Beat times and the other parts do not move. 1000 ms = 1 second.</p>
+</div>
+
+<div class="tempo" id="chardBox">
+  <div class="top"><span>Click sound</span></div>
+  <button class="btn-r" id="cHard" disabled aria-pressed="false" style="width:100%;font-weight:700" title="Higher, brighter, sharper attack, shorter tail">Click Hard</button>
+  <p class="help">Click Hard: a harder click. Higher and brighter, with a sharper attack and a shorter tail, levelled out.</p>
+</div>
+
 <div id="chs"></div>
 
 <div class="transport">
@@ -104,7 +124,7 @@ class MixerProc extends AudioWorkletProcessor{
     this.stems=[null,null,null,null,null,null]; this.N=0; this.mixD=null;
     this.gain=new Float32Array(7).fill(0.8); this.cur=new Float32Array(7);
     this.rmode=false; this.rate=1; this.direct=true; this.playing=false; this.pos=0;
-    this.clicks=new Float64Array(0); this.acc=new Uint8Array(0); this.ci=0; this.wci=0;
+    this.clicks=new Float64Array(0); this.cdelay=0; this.since=0; this.hard=false; this.seed=1; this.acc=new Uint8Array(0); this.ci=0; this.wci=0;
     this.blips=[]; this.sched=[];
     this.a=0; this.prevS=-1; this.synthCount=0; this.emit=0;
     this.fl=new Float32Array(MASK+1); this.fr_=new Float32Array(MASK+1); this.fh=0; this.fcnt=0;
@@ -118,13 +138,15 @@ class MixerProc extends AudioWorkletProcessor{
       case 'clear': this.stems=[null,null,null,null,null,null]; this.N=0; this.mixD=null; this.playing=false; this.pos=0; this.resetStretch(); break;
       case 'stem': this.stems[m.i]=m.data; if(m.data.length>this.N) this.N=m.data.length; break;
       case 'clicks': this.clicks=m.times; this.acc=m.acc; this.relocate(this.pos); break;
+      case 'cdelay': this.cdelay=m.v; break;   // 再生(またはシーク)から cdelay サンプル(=Click offsetのms)の間、クリックだけミュート。拍の時刻は動かさない
+      case 'chard': this.hard=!!m.v; break;   // Click Hard: 高く・明るく・アタック強め・余韻短め
       case 'done': this.buildMixD(); this.port.postMessage({type:'ready'}); break;
       case 'gains': this.gain.set(m.g); break;
       case 'rmode': this.rmode=!!m.v; break;
       case 'rate': { const p=this.currentPos(); this.rate=m.v; this.direct=Math.abs(m.v-1)<0.002; this.relocate(p); break; }
-      case 'play': if(this.N){ this.relocate(this.pos>=this.N-G-T-8?0:this.pos); this.playing=true; } break;
+      case 'play': if(this.N){ this.relocate(this.pos>=this.N-G-T-8?0:this.pos); this.since=0; this.playing=true; } break;
       case 'pause': this.pos=this.currentPos(); this.playing=false; this.resetStretch(); this.post(); break;
-      case 'seek': this.relocate(Math.max(0,Math.min(this.N-1,m.v))); this.post(); break;
+      case 'seek': this.relocate(Math.max(0,Math.min(this.N-1,m.v))); this.since=0; this.post(); break;
     }
   }
   buildMixD(){
@@ -137,17 +159,27 @@ class MixerProc extends AudioWorkletProcessor{
   currentPos(){ return this.direct?this.pos:Math.max(0,this.a-this.fcnt*this.rate); }
   post(){ this.port.postMessage({type:'pos',pos:this.currentPos()}); }
   finish(){ this.playing=false; this.pos=0; this.relocate(0); this.port.postMessage({type:'ended'}); }
-  startBlip(a){ this.blips.push({t:0,a:a}); }
+  startBlip(a){ if(this.since<this.cdelay) return; this.blips.push({t:0,a:a}); }
   renderBlips(){
     let c=0; const bl=this.blips; if(!bl.length) return 0;
+    const H=this.hard;
     for(let k=bl.length-1;k>=0;k--){
       const b=bl[k], t=b.t/sampleRate;
       if(t>0.06){ bl.splice(k,1); continue; }
-      c+=(b.a?0.8:0.5)*Math.sin(2*Math.PI*(b.a?1600:1000)*t)*Math.exp(-t*90); b.t++;
+      const am=b.a?0.8:0.5; let f=b.a?1600:1000, dec=90;
+      if(H){ f*=2.4; dec=170; }                                  // 高く、余韻を詰める
+      let v=am*Math.sin(2*Math.PI*f*t)*Math.exp(-t*dec);
+      if(H){
+        v+=am*0.5*Math.sin(2*Math.PI*f*2.01*t)*Math.exp(-t*dec*1.6);   // 上の倍音を足して明るく
+        this.seed=(Math.imul(this.seed,1664525)+1013904223)>>>0;
+        v=v*1.5+am*1.2*(this.seed/2147483648-1)*Math.exp(-t*3500);       // 頭にアタックの粒
+      }
+      c+=v; b.t++;
     }
-    return c;
+    return H?Math.tanh(c*1.4)*0.9:c;                           // 大きさをそろえる
   }
   mixOut(L,R,i,l,r){
+    this.since++;
     const cg=this.gain[6]; const c=this.renderBlips()*cg;
     if(this.rmode){ r+=c; } else { l+=c; r+=c; }
     l*=0.9; r*=0.9;
@@ -248,8 +280,8 @@ let playing=false,loaded=false,durSec=0,posSample=0,loadToken=0;
 
 // ---- 保存(音量・ミュート・ソロ・テンポ・R) ----
 const KEY=t=>"rehearsal-mixer-pwa:"+t;
-function defaultState(){const s={rate:1,r:false,start:0};PARTS.forEach(p=>s[p.key]={vol:p.key==="click"?0.7:0.8,mute:false,solo:false});return s;}
-function loadState(t){const d=defaultState();try{const s=JSON.parse(localStorage.getItem(KEY(t))||"null");if(s){if(typeof s.rate==="number")d.rate=Math.min(1.4,Math.max(0.6,s.rate));d.r=!!s.r;if(typeof s.start==="number"&&s.start>=0)d.start=s.start;PARTS.forEach(p=>{if(s[p.key])Object.assign(d[p.key],s[p.key]);});}}catch(e){}return d;}
+function defaultState(){const s={rate:1,r:false,start:0,cdelay:0,chard:false};PARTS.forEach(p=>s[p.key]={vol:p.key==="click"?0.7:0.8,mute:false,solo:false});return s;}
+function loadState(t){const d=defaultState();try{const s=JSON.parse(localStorage.getItem(KEY(t))||"null");if(s){if(typeof s.rate==="number")d.rate=Math.min(1.4,Math.max(0.6,s.rate));d.r=!!s.r;if(typeof s.start==="number"&&s.start>=0)d.start=s.start;if(typeof s.cdelay==="number"&&s.cdelay>=0)d.cdelay=Math.min(60000,Math.round(s.cdelay));d.chard=!!s.chard;PARTS.forEach(p=>{if(s[p.key])Object.assign(d[p.key],s[p.key]);});}}catch(e){}return d;}
 function saveState(){try{localStorage.setItem(KEY(cur),JSON.stringify(state));}catch(e){}}
 
 const fmt=t=>{t=Math.max(0,Math.floor(t));return Math.floor(t/60)+":"+String(t%60).padStart(2,"0");};
@@ -340,6 +372,8 @@ function sendParams(){
   node.port.postMessage({type:"gains",g:gainsArr()});
   node.port.postMessage({type:"rmode",v:state.r});
   node.port.postMessage({type:"rate",v:state.rate});
+  node.port.postMessage({type:"cdelay",v:state.cdelay/1000*ctx.sampleRate});
+  node.port.postMessage({type:"chard",v:state.chard});
 }
 
 // ---- UI ----
@@ -389,12 +423,20 @@ function setStartBeat(i){
   if(!playing) goToStart();
 }
 function setStart(sec){ setStartBeat(nearestBeat(sec)); }
+// ---- Click Hard: one switch for a harder click (higher, brighter, sharper attack, shorter tail) ----
+function updateHardUI(){ const on=!!(state&&state.chard); $("cHard").classList.toggle("on",on); $("cHard").setAttribute("aria-pressed",on); }
+// ---- Click offset: the click is muted for this many milliseconds after playback starts. Beat times and the other parts are untouched ----
+function updateCdelayUI(){ $("cdelayText").textContent=state&&state.cdelay>0?`${state.cdelay} ms`:"0 ms (off)"; $("cdelayIn").value=state?state.cdelay:0; }
+function setCdelay(ms){
+  if(!state||isNaN(ms)) return; state.cdelay=Math.min(60000,Math.max(0,Math.round(ms))); updateCdelayUI(); saveState();
+  node&&node.port.postMessage({type:"cdelay",v:state.cdelay/1000*ctx.sampleRate});
+}
 function moveStart(d){ setStartBeat(nearestBeat(state.start)+d); }
 function updateTime(){
   const sr=ctx?ctx.sampleRate:44100; const t=posSample/sr;
   if(!seeking){$("tcur").textContent=fmt(t); if(durSec)$("seek").value=Math.round(t/durSec*1000);}
 }
-function setEnabled(on){["play","stop","seek","rate","rateReset","rbtn","bpmMinus","bpmPlus","export","startM4","startM1","startP1","startP4","startSet","startReset"].forEach(id=>$(id).disabled=!on);}
+function setEnabled(on){["play","stop","seek","rate","rateReset","rbtn","bpmMinus","bpmPlus","export","startM4","startM1","startP1","startP4","startSet","startReset","cdelayIn","cDm100","cDm10","cDm1","cDp1","cDp10","cDp100","cReset","cHard"].forEach(id=>$(id).disabled=!on);}
 
 $("rate").oninput=()=>{ if(!meta) return; state.rate=Math.min(1.4,Math.max(0.6,parseFloat($("rate").value)/meta.bpm)); $("bpmText").textContent=`${(meta.bpm*state.rate).toFixed(1)} BPM (original ${meta.bpm.toFixed(1)}, ${Math.round(state.rate*100)}%)`; node&&node.port.postMessage({type:"rate",v:state.rate}); };
 $("rate").onchange=saveState;
@@ -407,6 +449,15 @@ $("startP1").onclick=()=>moveStart(1);
 $("startP4").onclick=()=>moveStart(4);
 $("startSet").onclick=()=>setStart(posSample/ctx.sampleRate);
 $("startReset").onclick=()=>setStartBeat(0);
+$("cDm100").onclick=()=>setCdelay(state.cdelay-100);
+$("cDm10").onclick=()=>setCdelay(state.cdelay-10);
+$("cDm1").onclick=()=>setCdelay(state.cdelay-1);
+$("cDp1").onclick=()=>setCdelay(state.cdelay+1);
+$("cDp10").onclick=()=>setCdelay(state.cdelay+10);
+$("cDp100").onclick=()=>setCdelay(state.cdelay+100);
+$("cReset").onclick=()=>setCdelay(0);
+$("cHard").onclick=()=>{state.chard=!state.chard;updateHardUI();node&&node.port.postMessage({type:"chard",v:state.chard});saveState();};
+$("cdelayIn").onchange=()=>setCdelay(parseFloat($("cdelayIn").value));
 $("rbtn").onclick=()=>{state.r=!state.r;updateTempoUI();node&&node.port.postMessage({type:"rmode",v:state.r});saveState();};
 
 // ---- 1曲ずつ読み込み(前の曲は捨てる) ----
@@ -434,7 +485,7 @@ async function loadSong(title){
     node.port.postMessage({type:"done"}); sendParams();
     durSec=N/sr; $("tdur").textContent=fmt(durSec); loaded=true; setEnabled(true);
     { const b=nearestBeat(state.start); if(b>=0) state.start=meta.click_times_sec[b]; }   // a start point saved earlier snaps to a beat
-    updateStartUI(); goToStart();
+    updateStartUI(); updateCdelayUI(); updateHardUI(); goToStart();
     $("status").textContent="Ready.";
   }catch(e){ $("status").textContent="Load failed: "+(e&&e.message||e); }
 }
@@ -461,6 +512,7 @@ async function exportMp3(){
     }
     const times=Float64Array.from(m0.click_times_sec,t=>t*sr), acc=Uint8Array.from(m0.click_accent,x=>x?1:0);
     on.port.postMessage({type:"clicks",times,acc},[times.buffer,acc.buffer]);
+    on.port.postMessage({type:"cdelay",v:st0.cdelay/1000*sr}); on.port.postMessage({type:"chard",v:st0.chard});
     on.port.postMessage({type:"gains",g:gainsArr()}); on.port.postMessage({type:"rmode",v:st0.r}); on.port.postMessage({type:"rate",v:st0.rate});
     on.port.postMessage({type:"play"}); on.port.postMessage({type:"done"});
     await ready; out.textContent="Rendering… mixing";
