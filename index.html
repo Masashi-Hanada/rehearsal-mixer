@@ -127,7 +127,7 @@ select{width:100%;margin-top:8px}
 
 <div class="transport">
   <input type="range" id="seek" min="0" max="1000" value="0" disabled aria-label="Seek">
-  <div class="time"><span id="tcur">0:00</span><span id="tdur">0:00</span></div>
+  <div class="time"><span id="tcur">0:00  (0.00 s)</span><span id="tdur">0:00</span></div>
   <div class="row"><button class="big play" id="play" disabled>Play</button><button class="big" id="stop" disabled>Stop</button></div>
   <div class="row"><button class="pick" id="export" disabled>Export 2-mix (MP3)</button></div>
   <div class="status" id="exportOut"></div>
@@ -312,6 +312,7 @@ function loadState(t){const d=defaultState();try{const s=JSON.parse(localStorage
 function saveState(){try{localStorage.setItem(KEY(cur),JSON.stringify(state));}catch(e){}}
 
 const fmt=t=>{t=Math.max(0,Math.floor(t));return Math.floor(t/60)+":"+String(t%60).padStart(2,"0");};
+const fmtCur=t=>fmt(t)+"  ("+Math.max(0,t).toFixed(2)+" s)";   // current position: m:ss plus seconds (the mute ranges are in seconds)
 
 // ---- ファイルの読み込み(端末から) ----
 $("pick").onclick=()=>$("files").click();
@@ -520,7 +521,7 @@ function setCdelay(ms){
 function moveStart(d){ setStartBeat(nearestBeat(state.start)+d); }
 function updateTime(){
   const sr=ctx?ctx.sampleRate:44100; const t=posSample/sr;
-  if(!seeking){$("tcur").textContent=fmt(t); if(durSec)$("seek").value=Math.round(t/durSec*1000);}
+  if(!seeking){$("tcur").textContent=fmtCur(t); if(durSec)$("seek").value=Math.round(t/durSec*1000);}
 }
 function setEnabled(on){["play","stop","seek","rate","rateReset","rbtn","bpmMinus","bpmPlus","export","startM4","startM1","startP1","startP4","startSet","startReset","cdelayIn","cDm100","cDm10","cDm1","cDp1","cDp10","cDp100","cReset","cHard","mAdd","mUBar","mUBeat","mUFree","mTri","mHead","mHeadReset"].forEach(id=>$(id).disabled=!on);}
 
@@ -549,7 +550,7 @@ $("rbtn").onclick=()=>{state.r=!state.r;updateTempoUI();node&&node.port.postMess
 // ---- 1曲ずつ読み込み(前の曲は捨てる) ----
 async function loadSong(title){
   const token=++loadToken; setEnabled(false); loaded=false; playing=false; $("play").textContent="Play";
-  cur=title; state=loadState(title); meta=null; renderMutes(); updateStartUI(); posSample=0; durSec=0; $("tcur").textContent="0:00"; $("tdur").textContent="0:00"; $("seek").value=0;
+  cur=title; state=loadState(title); meta=null; renderMutes(); updateStartUI(); posSample=0; durSec=0; $("tcur").textContent=fmtCur(0); $("tdur").textContent="0:00"; $("seek").value=0;
   buildChannels(); updateTempoUI();
   const s=songs.get(title);
   try{
@@ -634,7 +635,7 @@ $("play").onclick=async()=>{
 };
 $("stop").onclick=()=>{if(!loaded)return;node.port.postMessage({type:"pause"});playing=false;$("play").textContent="Play";goToStart();};
 let seeking=false;
-$("seek").addEventListener("input",()=>{seeking=true;$("tcur").textContent=fmt($("seek").value/1000*durSec);});
+$("seek").addEventListener("input",()=>{seeking=true;$("tcur").textContent=fmtCur($("seek").value/1000*durSec);});
 $("seek").addEventListener("change",()=>{seeking=false;if(!loaded)return;const v=Math.floor($("seek").value/1000*durSec*ctx.sampleRate);posSample=v;node.port.postMessage({type:"seek",v});});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&ctx&&ctx.state==="suspended"&&playing)ctx.resume();});
 
