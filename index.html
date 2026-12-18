@@ -45,6 +45,11 @@ select{width:100%;margin-top:8px}
 .time{display:flex;justify-content:space-between;color:var(--sub);font-size:14px;font-variant-numeric:tabular-nums}
 .pick{width:100%;font-weight:700}
 .tight{min-width:0;padding:10px 2px}
+.num{flex:1;width:0;min-width:0;font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.mrow{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+.mrow .row{margin-top:6px}
+.mrow .mlab{flex:1;font-variant-numeric:tabular-nums;color:var(--sub);font-size:14px}
+.mrow .mk{width:3.2em;color:var(--sub);font-size:14px}
 </style>
 </head>
 <body>
@@ -95,6 +100,23 @@ select{width:100%;margin-top:8px}
   <p class="help">The click is muted for this many milliseconds after Play, then switches on. Beat times and the other parts do not move. 1000 ms = 1 second.</p>
 </div>
 
+<div class="tempo" id="cmuteBox">
+  <div class="top"><span>Click mute ranges</span><span class="bpm" id="mText">none</span></div>
+  <div class="row">
+    <span class="mk" style="width:auto">Snap to</span>
+    <button class="btn-r tight" id="mUBar" disabled style="flex:1 1 0">Bar</button><button class="btn-r tight" id="mUBeat" disabled style="flex:1 1 0">Beat</button><button class="btn-r tight" id="mUFree" disabled style="flex:1 1 0">Free</button>
+    <label style="display:flex;align-items:center;gap:4px;white-space:nowrap"><input type="checkbox" id="mTri" disabled style="width:22px;height:22px"> 3/4</label>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="mHead" class="tight" disabled style="flex:1 1 0" title="Use the beat nearest to the current position as the first beat of a bar">Set bar head here</button>
+    <button id="mHeadReset" class="tight" disabled style="width:4.5em">Reset</button>
+  </div>
+  <p class="help" id="mHeadText" style="margin-bottom:8px"></p>
+  <button id="mAdd" disabled style="width:100%;font-weight:700" title="Add a range that starts at the current position">Add range at current position</button>
+  <div id="mlist"></div>
+  <p class="help">Clicks that fall inside a range are not played. Beat times outside the ranges and the other parts do not move. Each range is saved per song. Use Now to take the current play position; the number is in seconds. Bar snaps the start and end to the first beat of a bar (4 beats per bar, 3 with 3/4 on); Beat snaps to a click beat; Free keeps the number as typed. Snapping applies when you add or edit a range, not to ranges already made.</p>
+</div>
+
 <div class="tempo" id="chardBox">
   <div class="top"><span>Click sound</span></div>
   <button class="btn-r" id="cHard" disabled aria-pressed="false" style="width:100%;font-weight:700" title="Higher, brighter, sharper attack, shorter tail">Click Hard</button>
@@ -124,7 +146,7 @@ class MixerProc extends AudioWorkletProcessor{
     this.stems=[null,null,null,null,null,null]; this.N=0; this.mixD=null;
     this.gain=new Float32Array(7).fill(0.8); this.cur=new Float32Array(7);
     this.rmode=false; this.rate=1; this.direct=true; this.playing=false; this.pos=0;
-    this.clicks=new Float64Array(0); this.cdelay=0; this.since=0; this.hard=false; this.seed=1; this.acc=new Uint8Array(0); this.ci=0; this.wci=0;
+    this.clicks=new Float64Array(0); this.cdelay=0; this.since=0; this.mutes=new Float64Array(0); this.hard=false; this.seed=1; this.acc=new Uint8Array(0); this.ci=0; this.wci=0;
     this.blips=[]; this.sched=[];
     this.a=0; this.prevS=-1; this.synthCount=0; this.emit=0;
     this.fl=new Float32Array(MASK+1); this.fr_=new Float32Array(MASK+1); this.fh=0; this.fcnt=0;
@@ -139,6 +161,7 @@ class MixerProc extends AudioWorkletProcessor{
       case 'stem': this.stems[m.i]=m.data; if(m.data.length>this.N) this.N=m.data.length; break;
       case 'clicks': this.clicks=m.times; this.acc=m.acc; this.relocate(this.pos); break;
       case 'cdelay': this.cdelay=m.v; break;   // 再生(またはシーク)から cdelay サンプル(=Click offsetのms)の間、クリックだけミュート。拍の時刻は動かさない
+      case 'cmutes': this.mutes=m.v; break;   // [開始,終了,開始,終了…](曲のサンプル位置)。この中に時刻が入るクリックだけ鳴らさない。拍の時刻は動かさない
       case 'chard': this.hard=!!m.v; break;   // Click Hard: 高く・明るく・アタック強め・余韻短め
       case 'done': this.buildMixD(); this.port.postMessage({type:'ready'}); break;
       case 'gains': this.gain.set(m.g); break;
@@ -159,7 +182,11 @@ class MixerProc extends AudioWorkletProcessor{
   currentPos(){ return this.direct?this.pos:Math.max(0,this.a-this.fcnt*this.rate); }
   post(){ this.port.postMessage({type:'pos',pos:this.currentPos()}); }
   finish(){ this.playing=false; this.pos=0; this.relocate(0); this.port.postMessage({type:'ended'}); }
-  startBlip(a){ if(this.since<this.cdelay) return; this.blips.push({t:0,a:a}); }
+  startBlip(a,tc){
+    if(this.since<this.cdelay) return;
+    const M=this.mutes; for(let k=0;k<M.length;k+=2){ if(tc>=M[k]&&tc<M[k+1]) return; }
+    this.blips.push({t:0,a:a});
+  }
   renderBlips(){
     let c=0; const bl=this.blips; if(!bl.length) return 0;
     const H=this.hard;
@@ -197,7 +224,7 @@ class MixerProc extends AudioWorkletProcessor{
         const v=st[p]*(1/32768)*this.cur[k];
         if(this.rmode) l+=v; else { l+=v; r+=v; }
       }
-      while(this.ci<this.clicks.length && this.clicks[this.ci]<=p){ this.startBlip(this.acc[this.ci]); this.ci++; }
+      while(this.ci<this.clicks.length && this.clicks[this.ci]<=p){ this.startBlip(this.acc[this.ci],this.clicks[this.ci]); this.ci++; }
       this.mixOut(L,R,i,l,r);
       this.pos+=1;
     }
@@ -235,7 +262,7 @@ class MixerProc extends AudioWorkletProcessor{
     const ends=this.a+Ha;
     while(this.wci<this.clicks.length && this.clicks[this.wci]<ends){
       const tc=this.clicks[this.wci];
-      if(tc>=this.a-1e-6) this.sched.push({at:this.synthCount+Math.floor((tc-this.a)/this.rate),a:this.acc[this.wci]});
+      if(tc>=this.a-1e-6) this.sched.push({at:this.synthCount+Math.floor((tc-this.a)/this.rate),a:this.acc[this.wci],tc:tc});
       this.wci++;
     }
     this.prevS=s; this.a=ends; this.synthCount+=HS; this.fcnt+=HS;
@@ -248,7 +275,7 @@ class MixerProc extends AudioWorkletProcessor{
       const take=Math.min(n-i,this.fcnt);
       for(let k=0;k<take;k++){
         const idx=(this.fh+k)&MASK;
-        while(this.sched.length && this.sched[0].at<=this.emit+k){ this.startBlip(this.sched[0].a); this.sched.shift(); }
+        while(this.sched.length && this.sched[0].at<=this.emit+k){ this.startBlip(this.sched[0].a,this.sched[0].tc); this.sched.shift(); }
         this.mixOut(L,R,i+k,this.fl[idx],this.fr_[idx]);
       }
       this.fh=(this.fh+take)&MASK; this.fcnt-=take; this.emit+=take; i+=take;
@@ -280,8 +307,8 @@ let playing=false,loaded=false,durSec=0,posSample=0,loadToken=0;
 
 // ---- 保存(音量・ミュート・ソロ・テンポ・R) ----
 const KEY=t=>"rehearsal-mixer-pwa:"+t;
-function defaultState(){const s={rate:1,r:false,start:0,cdelay:0,chard:false};PARTS.forEach(p=>s[p.key]={vol:p.key==="click"?0.7:0.8,mute:false,solo:false});return s;}
-function loadState(t){const d=defaultState();try{const s=JSON.parse(localStorage.getItem(KEY(t))||"null");if(s){if(typeof s.rate==="number")d.rate=Math.min(1.4,Math.max(0.6,s.rate));d.r=!!s.r;if(typeof s.start==="number"&&s.start>=0)d.start=s.start;if(typeof s.cdelay==="number"&&s.cdelay>=0)d.cdelay=Math.min(60000,Math.round(s.cdelay));d.chard=!!s.chard;PARTS.forEach(p=>{if(s[p.key])Object.assign(d[p.key],s[p.key]);});}}catch(e){}return d;}
+function defaultState(){const s={rate:1,r:false,start:0,cdelay:0,chard:false,cmutes:[],tri:false,bhead:null,munit:"bar"};PARTS.forEach(p=>s[p.key]={vol:p.key==="click"?0.7:0.8,mute:false,solo:false});return s;}
+function loadState(t){const d=defaultState();try{const s=JSON.parse(localStorage.getItem(KEY(t))||"null");if(s){if(typeof s.rate==="number")d.rate=Math.min(1.4,Math.max(0.6,s.rate));d.r=!!s.r;if(typeof s.start==="number"&&s.start>=0)d.start=s.start;if(typeof s.cdelay==="number"&&s.cdelay>=0)d.cdelay=Math.min(60000,Math.round(s.cdelay));d.chard=!!s.chard;d.tri=!!s.tri;if(typeof s.bhead==="number"&&s.bhead>=0)d.bhead=Math.floor(s.bhead);if(["bar","beat","free"].includes(s.munit))d.munit=s.munit;if(Array.isArray(s.cmutes))d.cmutes=s.cmutes.filter(r=>r&&isFinite(r.s)&&isFinite(r.e)&&r.s>=0).slice(0,50).map(r=>({s:+r.s,e:+r.e}));PARTS.forEach(p=>{if(s[p.key])Object.assign(d[p.key],s[p.key]);});}}catch(e){}return d;}
 function saveState(){try{localStorage.setItem(KEY(cur),JSON.stringify(state));}catch(e){}}
 
 const fmt=t=>{t=Math.max(0,Math.floor(t));return Math.floor(t/60)+":"+String(t%60).padStart(2,"0");};
@@ -380,6 +407,7 @@ function sendParams(){
   node.port.postMessage({type:"rate",v:state.rate});
   node.port.postMessage({type:"cdelay",v:state.cdelay/1000*ctx.sampleRate});
   node.port.postMessage({type:"chard",v:state.chard});
+  sendMutes();
 }
 
 // ---- UI ----
@@ -431,6 +459,58 @@ function setStartBeat(i){
 function setStart(sec){ setStartBeat(nearestBeat(sec)); }
 // ---- Click Hard: one switch for a harder click (higher, brighter, sharper attack, shorter tail) ----
 function updateHardUI(){ const on=!!(state&&state.chard); $("cHard").classList.toggle("on",on); $("cHard").setAttribute("aria-pressed",on); }
+// ---- Click mute ranges: clicks whose time falls inside a range are not played. Beat times and the other parts are untouched ----
+function mutesMsg(st,sr){ const a=st.cmutes, f=new Float64Array(a.length*2); a.forEach((r,i)=>{f[2*i]=r.s*sr;f[2*i+1]=r.e*sr;}); return {type:"cmutes",v:f}; }
+function sendMutes(){ if(node&&state) node.port.postMessage(mutesMsg(state,ctx.sampleRate)); }
+const r2=v=>Math.round(v*100)/100;
+// A bar is 4 beats, or 3 with 3/4 on. The bar head is the beat saved with "Set bar head here"; before that it is the file's bar_head_phase (beat 1 if absent)
+function beatsPerBar(){ return state&&state.tri?3:4; }
+function barHead(){ if(state&&state.bhead!=null) return state.bhead; const p=meta&&meta.bar_head_phase; return typeof p==="number"&&p>=0?Math.floor(p):0; }
+function isHead(i){ const b=beatsPerBar(); return ((i-barHead())%b+b)%b===0; }
+// Snap a time to the unit chosen (the click beat's own time is used as is, so the click on the bar head itself is muted/kept exactly at the edge)
+function snapSec(sec){
+  const c=meta&&meta.click_times_sec; if(!state||state.munit==="free"||!c||!c.length) return r2(sec);
+  const i=nearestBeat(sec); if(state.munit==="beat") return c[i];
+  const b=beatsPerBar(), m=(((i-barHead())%b)+b)%b, lo=i-m, hi=lo+b;
+  const ok=k=>k>=0&&k<c.length, best=(!ok(hi)||(ok(lo)&&sec-c[lo]<=c[hi]-sec))?lo:hi;
+  return c[ok(best)?best:i];
+}
+function unitLenEnd(s){   // default end for a new range: one unit after the start
+  const c=meta&&meta.click_times_sec; if(!state||state.munit==="free"||!c||!c.length) return r2(s+2);
+  const i=nearestBeat(s), k=Math.min(c.length-1,i+(state.munit==="bar"?beatsPerBar():1)); return c[k];
+}
+function updateMuteCfgUI(){
+  if(!state) return; const u=state.munit;
+  [["mUBar","bar"],["mUBeat","beat"],["mUFree","free"]].forEach(([id,k])=>{$(id).classList.toggle("on",u===k);$(id).setAttribute("aria-pressed",u===k);});
+  $("mTri").checked=state.tri; const b=beatsPerBar();
+  $("mHeadText").textContent=`${b} beats per bar. Bar head: beat ${barHead()+1}`+(state.bhead==null?" (default)":"")+`, then every ${b} beats.`;
+}
+function renderMutes(){
+  const box=$("mlist"); box.innerHTML=""; const L=state?state.cmutes:[];
+  $("mText").textContent=L.length?`${L.length} range${L.length>1?"s":""}`:"none";
+  L.forEach((r,i)=>{
+    const el=document.createElement("div"); el.className="mrow";
+    el.innerHTML=`<div class="row"><b>#${i+1}</b><span class="mlab"></span><button class="tight mdel" style="width:4.5em" aria-label="Delete range ${i+1}">Delete</button></div>
+      <div class="row"><span class="mk">Start</span><input type="number" class="num ms" min="0" step="0.01" inputmode="decimal" aria-label="Range ${i+1} start in seconds"><span>s</span><button class="tight msn" style="width:4.5em">Now</button></div>
+      <div class="row"><span class="mk">End</span><input type="number" class="num me" min="0" step="0.01" inputmode="decimal" aria-label="Range ${i+1} end in seconds"><span>s</span><button class="tight men" style="width:4.5em">Now</button></div>`;
+    const lab=el.querySelector(".mlab"), si=el.querySelector(".ms"), ei=el.querySelector(".me");
+    const show=()=>{ si.value=r.s.toFixed(2); ei.value=r.e.toFixed(2); lab.textContent=fmtT(r.s)+" – "+fmtT(r.e)+(r.e<=r.s?" (off)":""); };
+    const put=(k,v)=>{ if(isNaN(v)) return show(); r[k]=Math.min(durSec||v,Math.max(0,snapSec(v))); show(); saveState(); sendMutes(); };
+    si.onchange=()=>put("s",parseFloat(si.value)); ei.onchange=()=>put("e",parseFloat(ei.value));
+    el.querySelector(".msn").onclick=()=>put("s",posSample/ctx.sampleRate);
+    el.querySelector(".men").onclick=()=>put("e",posSample/ctx.sampleRate);
+    el.querySelector(".mdel").onclick=()=>{ state.cmutes.splice(i,1); renderMutes(); saveState(); sendMutes(); };
+    show(); box.appendChild(el);
+  });
+}
+$("mAdd").onclick=()=>{
+  if(!loaded) return; const s=snapSec(Math.min(posSample/ctx.sampleRate,Math.max(0,durSec-0.01))), e=Math.min(durSec,unitLenEnd(s));
+  state.cmutes.push({s,e}); state.cmutes.sort((a,b)=>a.s-b.s); renderMutes(); saveState(); sendMutes();
+};
+[["mUBar","bar"],["mUBeat","beat"],["mUFree","free"]].forEach(([id,k])=>{ $(id).onclick=()=>{ state.munit=k; updateMuteCfgUI(); saveState(); }; });
+$("mTri").onchange=()=>{ state.tri=$("mTri").checked; updateMuteCfgUI(); saveState(); };
+$("mHead").onclick=()=>{ const i=nearestBeat(posSample/ctx.sampleRate); if(i<0) return; state.bhead=i; updateMuteCfgUI(); saveState(); };
+$("mHeadReset").onclick=()=>{ state.bhead=null; updateMuteCfgUI(); saveState(); };
 // ---- Click offset: the click is muted for this many milliseconds after playback starts. Beat times and the other parts are untouched ----
 function updateCdelayUI(){ $("cdelayText").textContent=state&&state.cdelay>0?`${state.cdelay} ms`:"0 ms (off)"; $("cdelayIn").value=state?state.cdelay:0; }
 function setCdelay(ms){
@@ -442,7 +522,7 @@ function updateTime(){
   const sr=ctx?ctx.sampleRate:44100; const t=posSample/sr;
   if(!seeking){$("tcur").textContent=fmt(t); if(durSec)$("seek").value=Math.round(t/durSec*1000);}
 }
-function setEnabled(on){["play","stop","seek","rate","rateReset","rbtn","bpmMinus","bpmPlus","export","startM4","startM1","startP1","startP4","startSet","startReset","cdelayIn","cDm100","cDm10","cDm1","cDp1","cDp10","cDp100","cReset","cHard"].forEach(id=>$(id).disabled=!on);}
+function setEnabled(on){["play","stop","seek","rate","rateReset","rbtn","bpmMinus","bpmPlus","export","startM4","startM1","startP1","startP4","startSet","startReset","cdelayIn","cDm100","cDm10","cDm1","cDp1","cDp10","cDp100","cReset","cHard","mAdd","mUBar","mUBeat","mUFree","mTri","mHead","mHeadReset"].forEach(id=>$(id).disabled=!on);}
 
 $("rate").oninput=()=>{ if(!meta) return; state.rate=Math.min(1.4,Math.max(0.6,parseFloat($("rate").value)/meta.bpm)); $("bpmText").textContent=`${(meta.bpm*state.rate).toFixed(1)} BPM (original ${meta.bpm.toFixed(1)}, ${Math.round(state.rate*100)}%)`; node&&node.port.postMessage({type:"rate",v:state.rate}); };
 $("rate").onchange=saveState;
@@ -469,7 +549,7 @@ $("rbtn").onclick=()=>{state.r=!state.r;updateTempoUI();node&&node.port.postMess
 // ---- 1曲ずつ読み込み(前の曲は捨てる) ----
 async function loadSong(title){
   const token=++loadToken; setEnabled(false); loaded=false; playing=false; $("play").textContent="Play";
-  cur=title; state=loadState(title); meta=null; updateStartUI(); posSample=0; durSec=0; $("tcur").textContent="0:00"; $("tdur").textContent="0:00"; $("seek").value=0;
+  cur=title; state=loadState(title); meta=null; renderMutes(); updateStartUI(); posSample=0; durSec=0; $("tcur").textContent="0:00"; $("tdur").textContent="0:00"; $("seek").value=0;
   buildChannels(); updateTempoUI();
   const s=songs.get(title);
   try{
@@ -491,7 +571,7 @@ async function loadSong(title){
     node.port.postMessage({type:"done"}); sendParams();
     durSec=N/sr; $("tdur").textContent=fmt(durSec); loaded=true; setEnabled(true);
     { const b=nearestBeat(state.start); if(b>=0) state.start=meta.click_times_sec[b]; }   // a start point saved earlier snaps to a beat
-    updateStartUI(); updateCdelayUI(); updateHardUI(); goToStart();
+    updateStartUI(); updateCdelayUI(); updateHardUI(); renderMutes(); updateMuteCfgUI(); goToStart();
     $("status").textContent="Ready.";
   }catch(e){ $("status").textContent="Load failed: "+(e&&e.message||e); }
 }
@@ -518,7 +598,7 @@ async function exportMp3(){
     }
     const times=Float64Array.from(m0.click_times_sec,t=>t*sr), acc=Uint8Array.from(m0.click_accent,x=>x?1:0);
     on.port.postMessage({type:"clicks",times,acc},[times.buffer,acc.buffer]);
-    on.port.postMessage({type:"cdelay",v:st0.cdelay/1000*sr}); on.port.postMessage({type:"chard",v:st0.chard});
+    on.port.postMessage({type:"cdelay",v:st0.cdelay/1000*sr}); on.port.postMessage({type:"chard",v:st0.chard}); on.port.postMessage(mutesMsg(st0,sr));
     on.port.postMessage({type:"gains",g:gainsArr()}); on.port.postMessage({type:"rmode",v:st0.r}); on.port.postMessage({type:"rate",v:st0.rate});
     on.port.postMessage({type:"play"}); on.port.postMessage({type:"done"});
     await ready; out.textContent="Rendering… mixing";
