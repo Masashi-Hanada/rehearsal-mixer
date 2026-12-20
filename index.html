@@ -61,7 +61,7 @@ select{width:100%;margin-top:8px}
 </style>
 </head>
 <body>
-<h1><span>Super Stand-in Mecha Jacky</span><span class="ver">Ver 24</span></h1>
+<h1><span>Super Stand-in Mecha Jacky</span><span class="ver">Ver 25</span></h1>
 <button class="pick" id="pick">Load audio files from this device</button>
 <button id="forget" hidden style="width:100%;margin-top:6px">Remove stored audio from this device</button>
 <input type="file" id="files" multiple accept=".m4a,.json,audio/*,application/json" hidden>
@@ -142,9 +142,12 @@ select{width:100%;margin-top:8px}
   </div>
   <div class="row" style="margin-top:8px">
     <span class="mk" style="width:auto">Pre-roll</span>
-    <button id="preM4" class="tight" disabled style="flex:1 1 0">−4</button><button id="preM1" class="tight" disabled style="flex:1 1 0">−1</button>
-    <input type="number" id="recPre" min="0" max="32" step="1" value="4" inputmode="numeric" disabled class="num" style="flex:1.4 1 0;text-align:center" aria-label="Pre-roll in beats">
-    <button id="preP1" class="tight" disabled style="flex:1 1 0">+1</button><button id="preP4" class="tight" disabled style="flex:1 1 0">+4</button><span>beats</span>
+    <input type="number" id="recPre" min="0" max="32" step="1" value="4" inputmode="numeric" disabled class="num" style="text-align:center" aria-label="Pre-roll in beats">
+    <span>beats</span>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="preM4" disabled style="flex:1 1 0" aria-label="Pre-roll minus 4 beats">−4</button><button id="preM1" disabled style="flex:1 1 0" aria-label="Pre-roll minus 1 beat">−1</button>
+    <button id="preP1" disabled style="flex:1 1 0" aria-label="Pre-roll plus 1 beat">+1</button><button id="preP4" disabled style="flex:1 1 0" aria-label="Pre-roll plus 4 beats">+4</button>
   </div>
   <button id="recBtn" disabled style="width:100%;font-weight:700;margin-top:8px">Record</button>
   <div class="status" id="recMsg"></div>
