@@ -56,7 +56,7 @@ select{width:100%;margin-top:8px}
 </style>
 </head>
 <body>
-<h1><span>Super Stand-in Mecha Jacky</span><span class="ver">Ver 18</span></h1>
+<h1><span>Super Stand-in Mecha Jacky</span><span class="ver">Ver 19</span></h1>
 <button class="pick" id="pick">Load audio files from this device</button>
 <button id="forget" hidden style="width:100%;margin-top:6px">Remove stored audio from this device</button>
 <input type="file" id="files" multiple accept=".m4a,.json,audio/*,application/json" hidden>
@@ -72,9 +72,9 @@ select{width:100%;margin-top:8px}
   </div>
   <div class="row" style="margin-top:8px">
     <button id="rateReset" disabled>Reset tempo</button>
-    <button class="btn-r" id="rbtn" disabled aria-pressed="false" title="On: click to the right ear, everything else to the left">R</button>
+    <button class="btn-r" id="rbtn" disabled aria-pressed="false" title="On: click to the left ear, everything else to the right">L</button>
   </div>
-  <p class="help">With R on, the click plays in the right ear and everything else in the left ear.</p>
+  <p class="help">With L on, the click plays in the left ear and everything else in the right ear.</p>
 </div>
 
 <div class="tempo" id="startBox">
@@ -213,7 +213,7 @@ class MixerProc extends AudioWorkletProcessor{
   mixOut(L,R,i,l,r){
     this.since++;
     const cg=this.gain[6]; const c=this.renderBlips()*cg;
-    if(this.rmode){ r+=c; } else { l+=c; r+=c; }
+    if(this.rmode){ l+=c; } else { l+=c; r+=c; }
     l*=0.9; r*=0.9;
     L[i]=l>1?1:l<-1?-1:l; R[i]=r>1?1:r<-1?-1:r;
   }
@@ -227,7 +227,7 @@ class MixerProc extends AudioWorkletProcessor{
         const st=this.stems[k]; if(!st) continue;
         this.cur[k]+=(this.gain[k]-this.cur[k])*0.002;
         const v=st[p]*(1/32768)*this.cur[k];
-        if(this.rmode) l+=v; else { l+=v; r+=v; }
+        if(this.rmode) r+=v; else { l+=v; r+=v; }
       }
       while(this.ci<this.clicks.length && this.clicks[this.ci]<=p){ this.startBlip(this.acc[this.ci],this.clicks[this.ci]); this.ci++; }
       this.mixOut(L,R,i,l,r);
@@ -253,7 +253,7 @@ class MixerProc extends AudioWorkletProcessor{
     const gl=this.gl, gr=this.gr; gl.fill(0); gr.fill(0);
     for(let k=0;k<6;k++){
       const st=this.stems[k], g=this.gain[k]/32768; if(!st||g===0) continue;
-      if(this.rmode){ for(let j=0;j<G;j++) gl[j]+=st[s+j]*g; }
+      if(this.rmode){ for(let j=0;j<G;j++) gr[j]+=st[s+j]*g; }
       else { for(let j=0;j<G;j++){const v=st[s+j]*g; gl[j]+=v; gr[j]+=v;} }
     }
     const first=this.prevS<0, wp=(this.fh+this.fcnt)&MASK;
