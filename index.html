@@ -61,7 +61,7 @@ select{width:100%;margin-top:8px}
 </style>
 </head>
 <body>
-<h1><span>Super Stand-in Mecha Jacky</span><span class="ver">Ver 22</span></h1>
+<h1><span>Super Stand-in Mecha Jacky</span><span class="ver">Ver 23</span></h1>
 <button class="pick" id="pick">Load audio files from this device</button>
 <button id="forget" hidden style="width:100%;margin-top:6px">Remove stored audio from this device</button>
 <input type="file" id="files" multiple accept=".m4a,.json,audio/*,application/json" hidden>
@@ -142,9 +142,9 @@ select{width:100%;margin-top:8px}
     <select id="recPre" disabled aria-label="Pre-roll" style="margin-top:0;flex:1;min-width:0"><option value="0">No pre-roll</option><option value="2">Pre-roll 2 s</option><option value="4">Pre-roll 4 s</option><option value="6">Pre-roll 6 s</option><option value="8">Pre-roll 8 s</option></select>
   </div>
   <button id="recBtn" disabled style="width:100%;font-weight:700;margin-top:8px">Record</button>
+  <div class="status" id="recMsg"></div>
   <div class="tgrid" id="takeGrid"></div>
   <button id="takeDel" disabled style="width:100%;margin-top:8px">Delete selected take</button>
-  <div class="status" id="recMsg"></div>
   <p class="help">Record plays the pre-roll clicks, then the song from the Start point, and records the chosen input. Tempo must be 100%. Up to 10 takes per song, kept on this device apart from the audio files. Tap a take number to play it as the Take part (tap again to unselect).</p>
 </div>
 
@@ -174,7 +174,7 @@ class MixerProc extends AudioWorkletProcessor{
     this.gain=new Float32Array(7).fill(0.8); this.cur=new Float32Array(7);
     this.rmode=false; this.rate=1; this.direct=true; this.playing=false; this.pos=0;
     this.clicks=new Float64Array(0); this.cdelay=0; this.since=0; this.mutes=new Float64Array(0); this.hard=false; this.seed=1; this.acc=new Uint8Array(0); this.ci=0; this.wci=0;
-    this.blips=[]; this.sched=[]; this.wait=false; this.startFrame=0; this.pre=new Float64Array(0); this.preI=0;
+    this.blips=[]; this.sched=[]; this.wait=false; this.startFrame=0; this.pre=new Float64Array(0); this.preI=0; this.off3=0;   // off3: Takeは曲の頭より前の部分も持つので、Takeだけ配列の添字を off3 ずらす
     this.a=0; this.prevS=-1; this.synthCount=0; this.emit=0;
     this.fl=new Float32Array(MASK+1); this.fr_=new Float32Array(MASK+1); this.fh=0; this.fcnt=0;
     this.tailL=new Float32Array(HS); this.tailR=new Float32Array(HS);
@@ -184,8 +184,8 @@ class MixerProc extends AudioWorkletProcessor{
   }
   onMsg(m){
     switch(m.type){
-      case 'clear': this.stems=[null,null,null,null,null,null]; this.N=0; this.mixD=null; this.playing=false; this.wait=false; this.pos=0; this.resetStretch(); break;
-      case 'stem': this.stems[m.i]=m.data; if(m.data.length>this.N) this.N=m.data.length; break;
+      case 'clear': this.off3=0; this.stems=[null,null,null,null,null,null]; this.N=0; this.mixD=null; this.playing=false; this.wait=false; this.pos=0; this.resetStretch(); break;
+      case 'stem': this.stems[m.i]=m.data; if(m.i===3) this.off3=m.off||0; else if(m.data.length>this.N) this.N=m.data.length; break;
       case 'clicks': this.clicks=m.times; this.acc=m.acc; this.relocate(this.pos); break;
       case 'cdelay': this.cdelay=m.v; break;   // 再生(またはシーク)から cdelay サンプル(=Click offsetのms)の間、クリックだけミュート。拍の時刻は動かさない
       case 'cmutes': this.mutes=m.v; break;   // [開始,終了,開始,終了…](曲のサンプル位置)。この中に時刻が入るクリックだけ鳴らさない。拍の時刻は動かさない
@@ -197,14 +197,14 @@ class MixerProc extends AudioWorkletProcessor{
       case 'play': if(this.N){ this.relocate(this.pos>=this.N-G-T-8?0:this.pos); this.since=0; this.playing=true; } break;
       // 録音用: m.frame(出力のフレーム番号)まで、曲は止めたままクリックだけ出し(m.pre=その前のクリックのフレーム番号)、m.frame から v の位置を再生する
       case 'playAt': if(this.N){ this.relocate(Math.max(0,Math.min(this.N-1,m.v))); this.since=0; this.pre=m.pre; this.preI=0; this.startFrame=m.frame; this.wait=true; this.playing=true; } break;
-      case 'unstem': this.stems[m.i]=null; break;
+      case 'unstem': this.stems[m.i]=null; if(m.i===3) this.off3=0; break;
       case 'pause': this.pos=this.currentPos(); this.playing=false; this.wait=false; this.resetStretch(); this.post(); break;
       case 'seek': this.relocate(Math.max(0,Math.min(this.N-1,m.v))); this.since=0; this.post(); break;
     }
   }
   buildMixD(){
     const n=Math.floor(this.N/D); const x=new Float32Array(n+HS/D+4);
-    for(const st of this.stems){ if(!st) continue; for(let i=0;i<n;i++){let s=0;for(let k=0;k<D;k++)s+=st[i*D+k];x[i]+=s;} }
+    this.stems.forEach((st,si)=>{ if(!st||si===3) return; for(let i=0;i<n;i++){let s=0;for(let k=0;k<D;k++)s+=st[i*D+k];x[i]+=s;} });   // Takeは位置合わせの探索に使わない
     const sc=1/(32768*D*6); for(let i=0;i<x.length;i++)x[i]*=sc; this.mixD=x;
   }
   resetStretch(){ this.prevS=-1; this.fcnt=0; this.fh=0; this.tailL.fill(0); this.tailR.fill(0); this.sched=[]; this.synthCount=0; this.emit=0; }
@@ -251,7 +251,7 @@ class MixerProc extends AudioWorkletProcessor{
       for(let k=0;k<6;k++){
         const st=this.stems[k]; if(!st) continue;
         this.cur[k]+=(this.gain[k]-this.cur[k])*0.002;
-        const v=st[p]*(1/32768)*this.cur[k];
+        const v=st[k===3?p+this.off3:p]*(1/32768)*this.cur[k];
         if(this.rmode) r+=v; else { l+=v; r+=v; }
       }
       while(this.ci<this.clicks.length && this.clicks[this.ci]<=p){ this.startBlip(this.acc[this.ci],this.clicks[this.ci]); this.ci++; }
@@ -278,8 +278,9 @@ class MixerProc extends AudioWorkletProcessor{
     const gl=this.gl, gr=this.gr; gl.fill(0); gr.fill(0);
     for(let k=0;k<6;k++){
       const st=this.stems[k], g=this.gain[k]/32768; if(!st||g===0) continue;
-      if(this.rmode){ for(let j=0;j<G;j++) gr[j]+=st[s+j]*g; }
-      else { for(let j=0;j<G;j++){const v=st[s+j]*g; gl[j]+=v; gr[j]+=v;} }
+      const so=s+(k===3?this.off3:0);
+      if(this.rmode){ for(let j=0;j<G;j++) gr[j]+=st[so+j]*g; }
+      else { for(let j=0;j<G;j++){const v=st[so+j]*g; gl[j]+=v; gr[j]+=v;} }
     }
     const first=this.prevS<0, wp=(this.fh+this.fcnt)&MASK;
     for(let j=0;j<HS;j++){
@@ -317,9 +318,12 @@ class MixerProc extends AudioWorkletProcessor{
     let o=0;
     if(this.wait){   // 開始待ち: 曲は動かさず、クリックだけ出す
       const wn=Math.max(0,Math.min(n,this.startFrame-currentFrame));
+      const t3=this.stems[3], g3=this.gain[3]/32768;
       for(let i=0;i<wn;i++){
         while(this.preI<this.pre.length && currentFrame+i>=this.pre[this.preI]){ this.blips.push({t:0,a:0}); this.preI++; }
-        this.mixOut(L,R,i,0,0);
+        let l=0,r=0;   // 待っている間も、Takeの頭の部分(開始位置より前)は鳴らす
+        if(t3&&g3!==0){ const q=(this.pos-(this.startFrame-currentFrame-i)+this.off3)|0; if(q>=0&&q<t3.length){ const v=t3[q]*g3; if(this.rmode) r=v; else { l=v; r=v; } } }
+        this.mixOut(L,R,i,l,r);
       }
       o=wn; if(wn<n){ this.wait=false; this.since=0; }
     }
@@ -727,10 +731,10 @@ function saveTakesMeta(title,m){ try{ localStorage.setItem(TKEY(title),JSON.stri
 async function sendTake(title,n){
   let v; try{ v=await ttx("readonly",s=>s.get(title+"|"+n)); }catch(e){ return false; }
   if(!v||title!==cur||!node) return false;
-  const sr=ctx.sampleRate, src=new Float32Array(v.d), off=Math.round(v.t0*sr), q=new Int16Array(songN);
+  const sr=ctx.sampleRate, src=new Float32Array(v.d), off=Math.round(v.t0*sr), lead=Math.max(0,-off), q=new Int16Array(songN+lead);   // lead: the part before the song start (the engine reads the Take shifted by lead)
   const len=Math.min(songN-off,Math.floor(src.length*sr/v.sr));
-  for(let j=0;j<len;j++){ const x=v.sr===sr?src[j]:src[Math.floor(j*v.sr/sr)]; q[off+j]=Math.max(-32768,Math.min(32767,Math.round(x*32767))); }
-  node.port.postMessage({type:"stem",i:3,data:q},[q.buffer]);
+  for(let j=0;j<len;j++){ const x=v.sr===sr?src[j]:src[Math.floor(j*v.sr/sr)]; q[off+lead+j]=Math.max(-32768,Math.min(32767,Math.round(x*32767))); }
+  node.port.postMessage({type:"stem",i:3,data:q,off:lead},[q.buffer]);
   return true;
 }
 function renderTakes(){
@@ -774,6 +778,15 @@ $("recRefresh").onclick=async()=>{
   setAS("playback");
 };
 
+// pre-roll: K clicks at the click interval before the Start point; the song starts at startFrame (0.5 s plus the pre-roll from now)
+function prePlan(){
+  const sr=ctx.sampleRate, c=meta.click_times_sec, b=nearestBeat(state.start);
+  const ib=b>=0?(b+1<c.length?c[b+1]-c[b]:(b>0?c[b]-c[b-1]:0.5)):0.5;
+  const pre=+$("recPre").value, K=pre>0?Math.max(1,Math.round(pre/ib)):0;
+  const startFrame=Math.round(ctx.currentTime*sr)+Math.round(sr*(0.5+K*ib));
+  const pf=new Float64Array(K); for(let j=0;j<K;j++) pf[j]=startFrame-Math.round((K-j)*ib*sr);
+  return {startFrame,pf};
+}
 async function startRec(){
   if(!loaded||rec||recBusy) return;
   if(Math.abs(state.rate-1)>0.002){ recMsg("Set the tempo to 100% to record (Reset tempo)."); return; }
@@ -793,11 +806,7 @@ async function startRec(){
     const r={title:cur,n,stream,src,cap,sink,chunks:[],f0:null,startFrame:0,startSample:startSample(),sr,ended:false,stopping:false,onend:null};
     cap.port.onmessage=e=>{ const d=e.data; if(d.end){ r.ended=true; if(r.onend) r.onend(); return; } if(r.f0===null) r.f0=d.f; r.chunks.push(d); };
     // pre-roll: K clicks at the click interval before the Start point; the engine starts the song at startFrame
-    const c=meta.click_times_sec, b=nearestBeat(state.start);
-    const ib=b>=0?(b+1<c.length?c[b+1]-c[b]:(b>0?c[b]-c[b-1]:0.5)):0.5;
-    const pre=+$("recPre").value, K=pre>0?Math.max(1,Math.round(pre/ib)):0;
-    const startFrame=Math.round(ctx.currentTime*sr)+Math.round(sr*(0.5+K*ib));
-    const pf=new Float64Array(K); for(let j=0;j<K;j++) pf[j]=startFrame-Math.round((K-j)*ib*sr);
+    const {startFrame,pf}=prePlan();
     r.startFrame=startFrame; rec=r;
     setEnabled(false); ["play","stop","recBtn"].forEach(id=>{$(id).disabled=false;}); $("song").disabled=true;
     $("recBtn").textContent="Stop recording"; $("recBtn").classList.add("rec"); renderTakes();
@@ -822,9 +831,8 @@ async function stopRec(){
     if(r.f0===null||!r.chunks.length) throw new Error("nothing was captured");
     const last=r.chunks[r.chunks.length-1], all=new Float32Array(last.f+last.d.length-r.f0);
     for(const ch of r.chunks) all.set(ch.d,ch.f-r.f0);
-    let t0n=r.startSample+(r.f0-r.startFrame), a=0;       // song sample of the first captured sample; the part before the song start is dropped
-    if(t0n<0){ a=-t0n; t0n=0; }
-    const data=all.slice(a,a+Math.max(0,songN-t0n));
+    const t0n=r.startSample+(r.f0-r.startFrame);       // song sample of the first captured sample (negative: the part before the song start is kept)
+    const data=all.slice(0,Math.max(0,songN-t0n));
     if(!data.length) throw new Error("nothing was captured inside the song");
     let pk=0; for(let i=0;i<data.length;i++){ const v=Math.abs(data[i]); if(v>pk) pk=v; }
     await ttx("readwrite",s=>s.put({t0:t0n/r.sr,sr:r.sr,d:data.buffer},r.title+"|"+r.n));
@@ -841,7 +849,11 @@ $("play").onclick=async()=>{
   if(rec){ stopRec(); return; }
   if(!loaded) return; await ensureEngine();
   if(playing){node.port.postMessage({type:"pause"});playing=false;$("play").textContent="Play";}
-  else{node.port.postMessage({type:"play"});playing=true;$("play").textContent="Pause";}
+  else{
+    // with a Take selected, Play from the Start point also plays the pre-roll (the clicks and the Take's lead-in), as it was recorded
+    if(state.tsel!=null&&+$("recPre").value>0&&Math.abs(state.rate-1)<0.002&&Math.abs(posSample-startSample())<2){ const {startFrame,pf}=prePlan(); node.port.postMessage({type:"playAt",v:startSample(),pre:pf,frame:startFrame},[pf.buffer]); }
+    else node.port.postMessage({type:"play"});
+    playing=true;$("play").textContent="Pause";}
 };
 $("stop").onclick=()=>{if(rec){stopRec();return;}if(!loaded)return;node.port.postMessage({type:"pause"});playing=false;$("play").textContent="Play";goToStart();};
 let seeking=false;
