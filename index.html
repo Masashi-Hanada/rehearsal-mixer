@@ -39,6 +39,8 @@ select{width:100%;margin-top:8px}
 .tempo .bpm{font-weight:700;font-variant-numeric:tabular-nums}
 .transport{position:sticky;bottom:0;background:var(--bg);padding:10px 0 4px;margin-top:10px;border-top:1px solid var(--line)}
 .transport .row{margin-top:8px}
+.transport .vrow{margin-top:2px}
+.vrow input[type=range]{flex:1;min-width:0;height:32px}
 .big{flex:1;height:52px;font-weight:700;font-size:17px}
 .big.play{background:var(--accent);border-color:var(--accent);color:#fff}
 #seek{width:100%;height:36px}
@@ -128,6 +130,8 @@ select{width:100%;margin-top:8px}
 <div class="transport">
   <input type="range" id="seek" min="0" max="1000" value="0" disabled aria-label="Seek">
   <div class="time"><span id="tcur">0:00  (0.00 s)</span><span id="tdur">0:00</span></div>
+  <div class="row vrow"><span class="name">Song vol</span><input type="range" id="svol" min="0" max="100" value="100" disabled aria-label="Song volume (this song only)"><span class="vol" id="svolT">100</span></div>
+  <div class="row vrow"><span class="name">Master</span><input type="range" id="mvol" min="0" max="100" value="100" aria-label="Master volume (all songs)"><span class="vol" id="mvolT">100</span></div>
   <div class="row"><button class="big play" id="play" disabled>Play</button><button class="big" id="stop" disabled>Stop</button></div>
   <div class="row"><button class="pick" id="export" disabled>Export 2-mix (MP3)</button></div>
   <div class="status" id="exportOut"></div>
@@ -307,9 +311,22 @@ let playing=false,loaded=false,durSec=0,posSample=0,loadToken=0;
 
 // ---- 保存(音量・ミュート・ソロ・テンポ・R) ----
 const KEY=t=>"rehearsal-mixer-pwa:"+t;
-function defaultState(){const s={rate:1,r:false,start:0,cdelay:0,chard:false,cmutes:[],tri:false,bhead:null,munit:"bar"};PARTS.forEach(p=>s[p.key]={vol:p.key==="click"?0.7:0.8,mute:false,solo:false});return s;}
-function loadState(t){const d=defaultState();try{const s=JSON.parse(localStorage.getItem(KEY(t))||"null");if(s){if(typeof s.rate==="number")d.rate=Math.min(1.4,Math.max(0.6,s.rate));d.r=!!s.r;if(typeof s.start==="number"&&s.start>=0)d.start=s.start;if(typeof s.cdelay==="number"&&s.cdelay>=0)d.cdelay=Math.min(60000,Math.round(s.cdelay));d.chard=!!s.chard;d.tri=!!s.tri;if(typeof s.bhead==="number"&&s.bhead>=0)d.bhead=Math.floor(s.bhead);if(["bar","beat","free"].includes(s.munit))d.munit=s.munit;if(Array.isArray(s.cmutes))d.cmutes=s.cmutes.filter(r=>r&&isFinite(r.s)&&isFinite(r.e)&&r.s>=0).slice(0,50).map(r=>({s:+r.s,e:+r.e}));PARTS.forEach(p=>{if(s[p.key])Object.assign(d[p.key],s[p.key]);});}}catch(e){}return d;}
+function defaultState(){const s={svol:1,rate:1,r:false,start:0,cdelay:0,chard:false,cmutes:[],tri:false,bhead:null,munit:"bar"};PARTS.forEach(p=>s[p.key]={vol:p.key==="click"?0.7:0.8,mute:false,solo:false});return s;}
+function loadState(t){const d=defaultState();try{const s=JSON.parse(localStorage.getItem(KEY(t))||"null");if(s){if(typeof s.svol==="number")d.svol=Math.min(1,Math.max(0,s.svol));if(typeof s.rate==="number")d.rate=Math.min(1.4,Math.max(0.6,s.rate));d.r=!!s.r;if(typeof s.start==="number"&&s.start>=0)d.start=s.start;if(typeof s.cdelay==="number"&&s.cdelay>=0)d.cdelay=Math.min(60000,Math.round(s.cdelay));d.chard=!!s.chard;d.tri=!!s.tri;if(typeof s.bhead==="number"&&s.bhead>=0)d.bhead=Math.floor(s.bhead);if(["bar","beat","free"].includes(s.munit))d.munit=s.munit;if(Array.isArray(s.cmutes))d.cmutes=s.cmutes.filter(r=>r&&isFinite(r.s)&&isFinite(r.e)&&r.s>=0).slice(0,50).map(r=>({s:+r.s,e:+r.e}));PARTS.forEach(p=>{if(s[p.key])Object.assign(d[p.key],s[p.key]);});}}catch(e){}return d;}
 function saveState(){try{localStorage.setItem(KEY(cur),JSON.stringify(state));}catch(e){}}
+
+// ---- Song volume (per song, in state.svol) and master volume (all songs, own key). Live output only; the 2-mix export does not use them ----
+const MKEY="rehearsal-mixer-pwa-master";
+let master=1,outG=null;
+try{const m=parseFloat(localStorage.getItem(MKEY));if(isFinite(m))master=Math.min(1,Math.max(0,m));}catch(e){}
+function applyOut(){ if(outG) outG.gain.setTargetAtTime((state?state.svol:1)*master,ctx.currentTime,0.01); }
+function updateVolUI(){
+  $("mvol").value=Math.round(master*100); $("mvolT").textContent=Math.round(master*100);
+  $("svol").disabled=!state; const s=state?Math.round(state.svol*100):100; $("svol").value=s; $("svolT").textContent=s;
+}
+updateVolUI();
+$("mvol").oninput=()=>{master=$("mvol").value/100;$("mvolT").textContent=$("mvol").value;try{localStorage.setItem(MKEY,String(master));}catch(e){}applyOut();};
+$("svol").oninput=()=>{if(!state)return;state.svol=$("svol").value/100;$("svolT").textContent=$("svol").value;saveState();applyOut();};
 
 const fmt=t=>{t=Math.max(0,Math.floor(t));return Math.floor(t/60)+":"+String(t%60).padStart(2,"0");};
 const fmtCur=t=>fmt(t)+"  ("+Math.max(0,t).toFixed(2)+" s)";   // current position: m:ss plus seconds (the mute ranges are in seconds)
@@ -385,7 +402,7 @@ async function ensureEngine(){
   if(!workletReady){
     await ctx.audioWorklet.addModule(workletUrl());
     node=new AudioWorkletNode(ctx,"rehearsal-mixer",{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});
-    node.connect(ctx.destination);
+    outG=ctx.createGain(); node.connect(outG); outG.connect(ctx.destination); outG.gain.value=(state?state.svol:1)*master;
     node.port.onmessage=e=>{
       const m=e.data;
       if(m.type==="pos"){posSample=m.pos;updateTime();}
@@ -551,7 +568,7 @@ $("rbtn").onclick=()=>{state.r=!state.r;updateTempoUI();node&&node.port.postMess
 async function loadSong(title){
   const token=++loadToken; setEnabled(false); loaded=false; playing=false; $("play").textContent="Play";
   cur=title; state=loadState(title); meta=null; renderMutes(); updateStartUI(); posSample=0; durSec=0; $("tcur").textContent=fmtCur(0); $("tdur").textContent="0:00"; $("seek").value=0;
-  buildChannels(); updateTempoUI();
+  buildChannels(); updateTempoUI(); updateVolUI(); applyOut();
   const s=songs.get(title);
   try{
     await ensureEngine();
