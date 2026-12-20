@@ -53,10 +53,15 @@ select{width:100%;margin-top:8px}
 .mrow .row{margin-top:6px}
 .mrow .mlab{flex:1;font-variant-numeric:tabular-nums;color:var(--sub);font-size:14px}
 .mrow .mk{width:3.2em;color:var(--sub);font-size:14px}
+.tgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:8px}
+.tgrid button{padding:10px 0}
+.tgrid button.has{font-weight:700;border-color:var(--accent)}
+.tgrid button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+#recBtn.rec{background:var(--mute);border-color:var(--mute);color:#fff}
 </style>
 </head>
 <body>
-<h1><span>Super Stand-in Mecha Jacky</span><span class="ver">Ver 20</span></h1>
+<h1><span>Super Stand-in Mecha Jacky</span><span class="ver">Ver 22</span></h1>
 <button class="pick" id="pick">Load audio files from this device</button>
 <button id="forget" hidden style="width:100%;margin-top:6px">Remove stored audio from this device</button>
 <input type="file" id="files" multiple accept=".m4a,.json,audio/*,application/json" hidden>
@@ -126,6 +131,23 @@ select{width:100%;margin-top:8px}
   <p class="help">Click Hard: a harder click. Higher and brighter, with a sharper attack and a shorter tail, levelled out.</p>
 </div>
 
+<div class="tempo" id="recBox">
+  <div class="top"><span>Record</span><span class="bpm" id="recText">No takes yet</span></div>
+  <div class="row">
+    <select id="recIn" disabled aria-label="Input device" style="margin-top:0;flex:1;min-width:0"><option value="">Default input (tap Refresh to list)</option></select>
+    <button id="recRefresh" class="tight" disabled style="width:5.5em">Refresh</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <select id="recCh" disabled aria-label="Input channel" style="margin-top:0;flex:1;min-width:0"><option value="0">Input 1</option><option value="1">Input 2</option><option value="mix">Mix (1+2)</option></select>
+    <select id="recPre" disabled aria-label="Pre-roll" style="margin-top:0;flex:1;min-width:0"><option value="0">No pre-roll</option><option value="2">Pre-roll 2 s</option><option value="4">Pre-roll 4 s</option><option value="6">Pre-roll 6 s</option><option value="8">Pre-roll 8 s</option></select>
+  </div>
+  <button id="recBtn" disabled style="width:100%;font-weight:700;margin-top:8px">Record</button>
+  <div class="tgrid" id="takeGrid"></div>
+  <button id="takeDel" disabled style="width:100%;margin-top:8px">Delete selected take</button>
+  <div class="status" id="recMsg"></div>
+  <p class="help">Record plays the pre-roll clicks, then the song from the Start point, and records the chosen input. Tempo must be 100%. Up to 10 takes per song, kept on this device apart from the audio files. Tap a take number to play it as the Take part (tap again to unselect).</p>
+</div>
+
 <div id="chs"></div>
 
 <div class="transport">
@@ -152,7 +174,7 @@ class MixerProc extends AudioWorkletProcessor{
     this.gain=new Float32Array(7).fill(0.8); this.cur=new Float32Array(7);
     this.rmode=false; this.rate=1; this.direct=true; this.playing=false; this.pos=0;
     this.clicks=new Float64Array(0); this.cdelay=0; this.since=0; this.mutes=new Float64Array(0); this.hard=false; this.seed=1; this.acc=new Uint8Array(0); this.ci=0; this.wci=0;
-    this.blips=[]; this.sched=[];
+    this.blips=[]; this.sched=[]; this.wait=false; this.startFrame=0; this.pre=new Float64Array(0); this.preI=0;
     this.a=0; this.prevS=-1; this.synthCount=0; this.emit=0;
     this.fl=new Float32Array(MASK+1); this.fr_=new Float32Array(MASK+1); this.fh=0; this.fcnt=0;
     this.tailL=new Float32Array(HS); this.tailR=new Float32Array(HS);
@@ -162,7 +184,7 @@ class MixerProc extends AudioWorkletProcessor{
   }
   onMsg(m){
     switch(m.type){
-      case 'clear': this.stems=[null,null,null,null,null,null]; this.N=0; this.mixD=null; this.playing=false; this.pos=0; this.resetStretch(); break;
+      case 'clear': this.stems=[null,null,null,null,null,null]; this.N=0; this.mixD=null; this.playing=false; this.wait=false; this.pos=0; this.resetStretch(); break;
       case 'stem': this.stems[m.i]=m.data; if(m.data.length>this.N) this.N=m.data.length; break;
       case 'clicks': this.clicks=m.times; this.acc=m.acc; this.relocate(this.pos); break;
       case 'cdelay': this.cdelay=m.v; break;   // 再生(またはシーク)から cdelay サンプル(=Click offsetのms)の間、クリックだけミュート。拍の時刻は動かさない
@@ -173,7 +195,10 @@ class MixerProc extends AudioWorkletProcessor{
       case 'rmode': this.rmode=!!m.v; break;
       case 'rate': { const p=this.currentPos(); this.rate=m.v; this.direct=Math.abs(m.v-1)<0.002; this.relocate(p); break; }
       case 'play': if(this.N){ this.relocate(this.pos>=this.N-G-T-8?0:this.pos); this.since=0; this.playing=true; } break;
-      case 'pause': this.pos=this.currentPos(); this.playing=false; this.resetStretch(); this.post(); break;
+      // 録音用: m.frame(出力のフレーム番号)まで、曲は止めたままクリックだけ出し(m.pre=その前のクリックのフレーム番号)、m.frame から v の位置を再生する
+      case 'playAt': if(this.N){ this.relocate(Math.max(0,Math.min(this.N-1,m.v))); this.since=0; this.pre=m.pre; this.preI=0; this.startFrame=m.frame; this.wait=true; this.playing=true; } break;
+      case 'unstem': this.stems[m.i]=null; break;
+      case 'pause': this.pos=this.currentPos(); this.playing=false; this.wait=false; this.resetStretch(); this.post(); break;
       case 'seek': this.relocate(Math.max(0,Math.min(this.N-1,m.v))); this.since=0; this.post(); break;
     }
   }
@@ -289,7 +314,19 @@ class MixerProc extends AudioWorkletProcessor{
   process(inputs,outputs){
     const out=outputs[0], L=out[0], R=out[1], n=L.length;
     if(!this.playing||!this.N){ L.fill(0); R.fill(0); return true; }
-    if(this.direct) this.procDirect(L,R,n); else this.procStretch(L,R,n);
+    let o=0;
+    if(this.wait){   // 開始待ち: 曲は動かさず、クリックだけ出す
+      const wn=Math.max(0,Math.min(n,this.startFrame-currentFrame));
+      for(let i=0;i<wn;i++){
+        while(this.preI<this.pre.length && currentFrame+i>=this.pre[this.preI]){ this.blips.push({t:0,a:0}); this.preI++; }
+        this.mixOut(L,R,i,0,0);
+      }
+      o=wn; if(wn<n){ this.wait=false; this.since=0; }
+    }
+    if(o<n){
+      const L2=o?L.subarray(o):L, R2=o?R.subarray(o):R, m=n-o;
+      if(this.direct) this.procDirect(L2,R2,m); else this.procStretch(L2,R2,m);
+    }
     this.cnt+=n; if(this.cnt>=2048){ this.cnt=0; this.post(); }
     return true;
   }
@@ -301,9 +338,10 @@ registerProcessor('rehearsal-mixer',MixerProc);
 "use strict";
 const PARTS=[
   {key:"click",label:"Click",idx:6},{key:"drums",label:"Drums",idx:0},{key:"bass",label:"Bass",idx:1},
-  {key:"guitar",label:"Guitar",idx:2},{key:"other",label:"Other",idx:4},{key:"vocals",label:"Vocals",idx:5}
+  {key:"guitar",label:"Guitar",idx:2},{key:"other",label:"Other",idx:4},{key:"vocals",label:"Vocals",idx:5},
+  {key:"take",label:"Take",idx:3}
 ];
-const STEMKEYS=["drums","bass","guitar","other","vocals"]; // ピアノは使わない(エンジン側のスロット3は空のまま)
+const STEMKEYS=["drums","bass","guitar","other","vocals"]; // ピアノは使わない(エンジン側のスロット3は、録音のTake用)
 const $=id=>document.getElementById(id);
 let ctx=null,node=null,workletReady=false;
 let songs=new Map();            // 曲名 -> {files:{part:File}, meta:File}
@@ -312,8 +350,8 @@ let playing=false,loaded=false,durSec=0,posSample=0,loadToken=0;
 
 // ---- 保存(音量・ミュート・ソロ・テンポ・R) ----
 const KEY=t=>"rehearsal-mixer-pwa:"+t;
-function defaultState(){const s={svol:1,rate:1,r:false,start:0,cdelay:0,chard:false,cmutes:[],tri:false,bhead:null,munit:"bar"};PARTS.forEach(p=>s[p.key]={vol:p.key==="click"?0.7:0.8,mute:false,solo:false});return s;}
-function loadState(t){const d=defaultState();try{const s=JSON.parse(localStorage.getItem(KEY(t))||"null");if(s){if(typeof s.svol==="number")d.svol=Math.min(1,Math.max(0,s.svol));if(typeof s.rate==="number")d.rate=Math.min(1.4,Math.max(0.6,s.rate));d.r=!!s.r;if(typeof s.start==="number"&&s.start>=0)d.start=s.start;if(typeof s.cdelay==="number"&&s.cdelay>=0)d.cdelay=Math.min(60000,Math.round(s.cdelay));d.chard=!!s.chard;d.tri=!!s.tri;if(typeof s.bhead==="number"&&s.bhead>=0)d.bhead=Math.floor(s.bhead);if(["bar","beat","free"].includes(s.munit))d.munit=s.munit;if(Array.isArray(s.cmutes))d.cmutes=s.cmutes.filter(r=>r&&isFinite(r.s)&&isFinite(r.e)&&r.s>=0).slice(0,50).map(r=>({s:+r.s,e:+r.e}));PARTS.forEach(p=>{if(s[p.key])Object.assign(d[p.key],s[p.key]);});}}catch(e){}return d;}
+function defaultState(){const s={svol:1,tsel:null,rate:1,r:false,start:0,cdelay:0,chard:false,cmutes:[],tri:false,bhead:null,munit:"bar"};PARTS.forEach(p=>s[p.key]={vol:p.key==="click"?0.7:0.8,mute:false,solo:false});return s;}
+function loadState(t){const d=defaultState();try{const s=JSON.parse(localStorage.getItem(KEY(t))||"null");if(s){if(Number.isInteger(s.tsel)&&s.tsel>=1&&s.tsel<=10)d.tsel=s.tsel;if(typeof s.svol==="number")d.svol=Math.min(1,Math.max(0,s.svol));if(typeof s.rate==="number")d.rate=Math.min(1.4,Math.max(0.6,s.rate));d.r=!!s.r;if(typeof s.start==="number"&&s.start>=0)d.start=s.start;if(typeof s.cdelay==="number"&&s.cdelay>=0)d.cdelay=Math.min(60000,Math.round(s.cdelay));d.chard=!!s.chard;d.tri=!!s.tri;if(typeof s.bhead==="number"&&s.bhead>=0)d.bhead=Math.floor(s.bhead);if(["bar","beat","free"].includes(s.munit))d.munit=s.munit;if(Array.isArray(s.cmutes))d.cmutes=s.cmutes.filter(r=>r&&isFinite(r.s)&&isFinite(r.e)&&r.s>=0).slice(0,50).map(r=>({s:+r.s,e:+r.e}));PARTS.forEach(p=>{if(s[p.key])Object.assign(d[p.key],s[p.key]);});}}catch(e){}return d;}
 function saveState(){try{localStorage.setItem(KEY(cur),JSON.stringify(state));}catch(e){}}
 
 // ---- Song volume (per song, in state.svol) and master volume (all songs, own key). Live output only; the 2-mix export does not use them ----
@@ -407,7 +445,7 @@ async function ensureEngine(){
     node.port.onmessage=e=>{
       const m=e.data;
       if(m.type==="pos"){posSample=m.pos;updateTime();}
-      if(m.type==="ended"){playing=false;$("play").textContent="Play";goToStart();}
+      if(m.type==="ended"){playing=false;$("play").textContent="Play";goToStart();if(rec)setTimeout(stopRec,400);}
     };
     workletReady=true;
   }
@@ -541,7 +579,7 @@ function updateTime(){
   const sr=ctx?ctx.sampleRate:44100; const t=posSample/sr;
   if(!seeking){$("tcur").textContent=fmtCur(t); if(durSec)$("seek").value=Math.round(t/durSec*1000);}
 }
-function setEnabled(on){["play","stop","seek","rate","rateReset","rbtn","bpmMinus","bpmPlus","export","startM4","startM1","startP1","startP4","startSet","startReset","cdelayIn","cDm100","cDm10","cDm1","cDp1","cDp10","cDp100","cReset","cHard","mAdd","mUBar","mUBeat","mUFree","mTri","mHead","mHeadReset"].forEach(id=>$(id).disabled=!on);}
+function setEnabled(on){["play","stop","seek","rate","rateReset","rbtn","bpmMinus","bpmPlus","export","startM4","startM1","startP1","startP4","startSet","startReset","cdelayIn","cDm100","cDm10","cDm1","cDp1","cDp10","cDp100","cReset","cHard","mAdd","mUBar","mUBeat","mUFree","mTri","mHead","mHeadReset","recBtn","recRefresh","recIn","recCh","recPre"].forEach(id=>$(id).disabled=!on);}
 
 $("rate").oninput=()=>{ if(!meta) return; state.rate=Math.min(1.4,Math.max(0.6,parseFloat($("rate").value)/meta.bpm)); $("bpmText").textContent=`${(meta.bpm*state.rate).toFixed(1)} BPM (original ${meta.bpm.toFixed(1)}, ${Math.round(state.rate*100)}%)`; node&&node.port.postMessage({type:"rate",v:state.rate}); };
 $("rate").onchange=saveState;
@@ -568,7 +606,7 @@ $("rbtn").onclick=()=>{state.r=!state.r;updateTempoUI();node&&node.port.postMess
 // ---- 1曲ずつ読み込み(前の曲は捨てる) ----
 async function loadSong(title){
   const token=++loadToken; setEnabled(false); loaded=false; playing=false; $("play").textContent="Play";
-  cur=title; state=loadState(title); meta=null; renderMutes(); updateStartUI(); posSample=0; durSec=0; $("tcur").textContent=fmtCur(0); $("tdur").textContent="0:00"; $("seek").value=0;
+  cur=title; state=loadState(title); meta=null; songN=0; renderTakes(); renderMutes(); updateStartUI(); posSample=0; durSec=0; $("tcur").textContent=fmtCur(0); $("tdur").textContent="0:00"; $("seek").value=0;
   buildChannels(); updateTempoUI(); updateVolUI(); applyOut();
   const s=songs.get(title);
   try{
@@ -585,10 +623,11 @@ async function loadSong(title){
       for(let j=0;j<len;j++){let v=ch0[j]; if(nch>1)v=(v+buf.getChannelData(1)[j])*0.5; q[j]=Math.max(-32768,Math.min(32767,Math.round(v*32767)));}
       node.port.postMessage({type:"stem",i:si,data:q},[q.buffer]); N=Math.max(N,len);
     }
-    const times=Float64Array.from(meta.click_times_sec,t=>t*sr); const acc=Uint8Array.from(meta.click_accent,x=>x?1:0);
+    songN=N; if(state.tsel!=null){ const ok=await sendTake(title,state.tsel); if(token!==loadToken) return; if(!ok){ state.tsel=null; saveState(); } }
+    const times=Float64Array.from(meta.click_times_sec,t=>t*sr); const acc=Uint8Array.from(meta.click_accent,()=>0);   // no accent: every click sounds the same (older metas flag the count)
     node.port.postMessage({type:"clicks",times,acc},[times.buffer,acc.buffer]);
     node.port.postMessage({type:"done"}); sendParams();
-    durSec=N/sr; $("tdur").textContent=fmt(durSec); loaded=true; setEnabled(true);
+    durSec=N/sr; $("tdur").textContent=fmt(durSec); loaded=true; setEnabled(true); renderTakes();
     { const b=nearestBeat(state.start); if(b>=0) state.start=meta.click_times_sec[b]; }   // a start point saved earlier snaps to a beat
     updateStartUI(); updateCdelayUI(); updateHardUI(); renderMutes(); updateMuteCfgUI(); goToStart();
     $("status").textContent="Ready.";
@@ -615,7 +654,7 @@ async function exportMp3(){
       for(let j=0;j<len;j++){let v=ch0[j]; if(nch>1)v=(v+buf.getChannelData(1)[j])*0.5; q[j]=Math.max(-32768,Math.min(32767,Math.round(v*32767)));}
       on.port.postMessage({type:"stem",i:si,data:q},[q.buffer]);
     }
-    const times=Float64Array.from(m0.click_times_sec,t=>t*sr), acc=Uint8Array.from(m0.click_accent,x=>x?1:0);
+    const times=Float64Array.from(m0.click_times_sec,t=>t*sr), acc=Uint8Array.from(m0.click_accent,()=>0);
     on.port.postMessage({type:"clicks",times,acc},[times.buffer,acc.buffer]);
     on.port.postMessage({type:"cdelay",v:st0.cdelay/1000*sr}); on.port.postMessage({type:"chard",v:st0.chard}); on.port.postMessage(mutesMsg(st0,sr));
     on.port.postMessage({type:"gains",g:gainsArr()}); on.port.postMessage({type:"rmode",v:st0.r}); on.port.postMessage({type:"rate",v:st0.rate});
@@ -645,16 +684,169 @@ async function exportMp3(){
 }
 $("export").onclick=exportMp3;
 
+// ---- Recording: takes 1-10 per song, kept apart from the audio files (own IndexedDB, own localStorage keys) ----
+let songN=0, rec=null, recBusy=false, capReady=false, capUrlV=null, delArm=0;
+const TKEY=t=>"rehearsal-mixer-pwa-takes:"+t, RKEY="rehearsal-mixer-pwa-rec";
+// Capture worklet: picks one channel (or the mix), and posts chunks with the output frame number of their first sample
+const CAPSRC=`class Cap extends AudioWorkletProcessor{
+  constructor(){super();this.ch="0";this.buf=new Float32Array(4096);this.n=0;this.f0=0;this.on=true;
+    this.port.onmessage=e=>{if(e.data.ch!==undefined)this.ch=e.data.ch;if(e.data.stop){this.flush();this.on=false;this.port.postMessage({end:true});}};}
+  flush(){if(this.n){this.port.postMessage({f:this.f0,d:this.buf.slice(0,this.n)});this.n=0;}}
+  process(i){
+    if(!this.on)return false;
+    const c=i[0];if(!c||!c[0])return true;
+    const a=c[0],b=c.length>1?c[1]:c[0],n=a.length,m=this.ch;
+    for(let k=0;k<n;k++){
+      if(this.n===0)this.f0=currentFrame+k;
+      this.buf[this.n++]=m==="mix"?(a[k]+b[k])*0.5:m==="1"?b[k]:a[k];
+      if(this.n===4096)this.flush();
+    }
+    return true;
+  }
+}
+registerProcessor("rec-cap",Cap);`;
+function capUrl(){ if(!capUrlV) capUrlV=URL.createObjectURL(new Blob([CAPSRC],{type:"text/javascript"})); return capUrlV; }
+const recPrefs=(()=>{const d={dev:"",ch:"0",pre:"4"};try{Object.assign(d,JSON.parse(localStorage.getItem(RKEY)||"{}"));}catch(e){}return d;})();
+function saveRecPrefs(){ try{localStorage.setItem(RKEY,JSON.stringify(recPrefs));}catch(e){} }
+$("recCh").value=recPrefs.ch; if($("recCh").value!==recPrefs.ch) $("recCh").value="0";
+$("recPre").value=recPrefs.pre; if($("recPre").value!==recPrefs.pre) $("recPre").value="4";
+$("recCh").onchange=()=>{recPrefs.ch=$("recCh").value;saveRecPrefs();};
+$("recPre").onchange=()=>{recPrefs.pre=$("recPre").value;saveRecPrefs();};
+$("recIn").onchange=()=>{recPrefs.dev=$("recIn").value;saveRecPrefs();};
+const recMsg=t=>{$("recMsg").textContent=t;};
+const setAS=t=>{ try{ if(navigator.audioSession) navigator.audioSession.type=t; }catch(e){} };
+
+// Take storage: audio in IndexedDB "rehearsal-mixer-takes" (key "song|n"), the list in localStorage
+async function ttx(mode,fn){
+  const db=await new Promise((res,rej)=>{const r=indexedDB.open("rehearsal-mixer-takes",1);r.onupgradeneeded=()=>r.result.createObjectStore("t");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});
+  return new Promise((res,rej)=>{const t=db.transaction("t",mode),r=fn(t.objectStore("t"));t.oncomplete=()=>{db.close();res(r&&r.result);};t.onerror=t.onabort=()=>{db.close();rej(t.error);};});
+}
+function takesMeta(title){ try{ return JSON.parse(localStorage.getItem(TKEY(title))||"{}")||{}; }catch(e){ return {}; } }
+function saveTakesMeta(title,m){ try{ localStorage.setItem(TKEY(title),JSON.stringify(m)); }catch(e){} }
+// Put take n of this song into the engine as the Take part (slot 3). Floats are clamped to 16 bit here (the iPhone mic can exceed full scale)
+async function sendTake(title,n){
+  let v; try{ v=await ttx("readonly",s=>s.get(title+"|"+n)); }catch(e){ return false; }
+  if(!v||title!==cur||!node) return false;
+  const sr=ctx.sampleRate, src=new Float32Array(v.d), off=Math.round(v.t0*sr), q=new Int16Array(songN);
+  const len=Math.min(songN-off,Math.floor(src.length*sr/v.sr));
+  for(let j=0;j<len;j++){ const x=v.sr===sr?src[j]:src[Math.floor(j*v.sr/sr)]; q[off+j]=Math.max(-32768,Math.min(32767,Math.round(x*32767))); }
+  node.port.postMessage({type:"stem",i:3,data:q},[q.buffer]);
+  return true;
+}
+function renderTakes(){
+  const m=cur?takesMeta(cur):{}, box=$("takeGrid"); box.innerHTML="";
+  for(let n=1;n<=10;n++){
+    const b=document.createElement("button"); b.textContent=n; b.className=(m[n]?"has":"")+(state&&state.tsel===n?" on":"");
+    b.disabled=!loaded||!m[n]||!!rec; b.onclick=()=>selectTake(n); box.appendChild(b);
+  }
+  const t=state&&state.tsel!=null?m[state.tsel]:null;
+  $("recText").textContent=t?`Take ${state.tsel} (${fmt(t.dur)})`:(Object.keys(m).length?"No take selected":"No takes yet");
+  $("takeDel").disabled=!loaded||!t||!!rec;
+  $("takeDel").textContent=delArm&&t?`Tap again to delete take ${state.tsel}`:"Delete selected take";
+}
+async function selectTake(n){
+  if(!loaded||rec) return;
+  if(state.tsel===n){ state.tsel=null; node.port.postMessage({type:"unstem",i:3}); saveState(); renderTakes(); return; }
+  const ok=await sendTake(cur,n);
+  if(!ok){ recMsg(`Could not read take ${n}.`); return; }
+  state.tsel=n; saveState(); renderTakes();
+}
+$("takeDel").onclick=async()=>{
+  if(!loaded||rec||!state||state.tsel==null) return;
+  if(!delArm){ delArm=setTimeout(()=>{delArm=0;renderTakes();},3000); renderTakes(); return; }
+  clearTimeout(delArm); delArm=0; const n=state.tsel, title=cur;
+  try{ await ttx("readwrite",s=>s.delete(title+"|"+n)); }catch(e){}
+  const m=takesMeta(title); delete m[n]; saveTakesMeta(title,m);
+  state.tsel=null; node.port.postMessage({type:"unstem",i:3}); saveState(); renderTakes(); recMsg(`Deleted take ${n}.`);
+};
+
+// Input list (the device names only appear after the microphone is allowed)
+$("recRefresh").onclick=async()=>{
+  if(rec||recBusy) return; recMsg("Asking for microphone access…");
+  try{
+    setAS("play-and-record");
+    const s=await navigator.mediaDevices.getUserMedia({audio:true}); s.getTracks().forEach(t=>t.stop());
+    const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="audioinput"), sel=$("recIn"); sel.innerHTML="";
+    ds.forEach((d,i)=>{const o=document.createElement("option");o.value=d.deviceId;o.textContent=d.label||("Input "+(i+1));sel.appendChild(o);});
+    if(ds.some(d=>d.deviceId===recPrefs.dev)) sel.value=recPrefs.dev; else recPrefs.dev=sel.value;
+    recMsg(ds.length?`${ds.length} input(s) found.`:"No inputs found.");
+  }catch(e){ recMsg("Could not list inputs: "+(e&&e.message||e)); }
+  setAS("playback");
+};
+
+async function startRec(){
+  if(!loaded||rec||recBusy) return;
+  if(Math.abs(state.rate-1)>0.002){ recMsg("Set the tempo to 100% to record (Reset tempo)."); return; }
+  const m=takesMeta(cur); let n=1; while(n<=10&&m[n]) n++;
+  if(n>10){ recMsg("All 10 takes are used. Select one and delete it first."); return; }
+  recBusy=true; let stream=null,src=null,cap=null,sink=null;
+  try{
+    await ensureEngine(); recMsg("Starting…");
+    setAS("play-and-record");
+    const dev=$("recIn").value;
+    stream=await navigator.mediaDevices.getUserMedia({audio:Object.assign({echoCancellation:false,noiseSuppression:false,autoGainControl:false},dev?{deviceId:{exact:dev}}:{})});
+    if(!capReady){ await ctx.audioWorklet.addModule(capUrl()); capReady=true; }
+    const sr=ctx.sampleRate;
+    src=ctx.createMediaStreamSource(stream); cap=new AudioWorkletNode(ctx,"rec-cap",{numberOfInputs:1,numberOfOutputs:1});
+    sink=ctx.createGain(); sink.gain.value=0; src.connect(cap); cap.connect(sink); sink.connect(ctx.destination);
+    cap.port.postMessage({ch:$("recCh").value});
+    const r={title:cur,n,stream,src,cap,sink,chunks:[],f0:null,startFrame:0,startSample:startSample(),sr,ended:false,stopping:false,onend:null};
+    cap.port.onmessage=e=>{ const d=e.data; if(d.end){ r.ended=true; if(r.onend) r.onend(); return; } if(r.f0===null) r.f0=d.f; r.chunks.push(d); };
+    // pre-roll: K clicks at the click interval before the Start point; the engine starts the song at startFrame
+    const c=meta.click_times_sec, b=nearestBeat(state.start);
+    const ib=b>=0?(b+1<c.length?c[b+1]-c[b]:(b>0?c[b]-c[b-1]:0.5)):0.5;
+    const pre=+$("recPre").value, K=pre>0?Math.max(1,Math.round(pre/ib)):0;
+    const startFrame=Math.round(ctx.currentTime*sr)+Math.round(sr*(0.5+K*ib));
+    const pf=new Float64Array(K); for(let j=0;j<K;j++) pf[j]=startFrame-Math.round((K-j)*ib*sr);
+    r.startFrame=startFrame; rec=r;
+    setEnabled(false); ["play","stop","recBtn"].forEach(id=>{$(id).disabled=false;}); $("song").disabled=true;
+    $("recBtn").textContent="Stop recording"; $("recBtn").classList.add("rec"); renderTakes();
+    node.port.postMessage({type:"playAt",v:r.startSample,pre:pf,frame:startFrame},[pf.buffer]);
+    playing=true; $("play").textContent="Pause"; recMsg(`Recording take ${n}…`);
+  }catch(e){
+    try{ if(stream) stream.getTracks().forEach(t=>t.stop()); if(cap) cap.disconnect(); if(src) src.disconnect(); if(sink) sink.disconnect(); }catch(e2){}
+    rec=null; setAS("playback"); recMsg("Could not record: "+(e&&e.message||e));
+  }
+  recBusy=false;
+}
+async function stopRec(){
+  const r=rec; if(!r||r.stopping) return; r.stopping=true;
+  node.port.postMessage({type:"pause"}); playing=false; $("play").textContent="Play";
+  const fin=new Promise(res=>{ r.onend=res; if(r.ended) res(); });
+  r.cap.port.postMessage({stop:true}); await Promise.race([fin,new Promise(res=>setTimeout(res,1000))]);
+  try{ r.cap.port.onmessage=null; r.cap.disconnect(); r.src.disconnect(); r.sink.disconnect(); r.stream.getTracks().forEach(t=>t.stop()); }catch(e){}
+  setAS("playback"); rec=null;
+  setEnabled(true); $("song").disabled=false; $("recBtn").textContent="Record"; $("recBtn").classList.remove("rec");
+  goToStart();
+  try{
+    if(r.f0===null||!r.chunks.length) throw new Error("nothing was captured");
+    const last=r.chunks[r.chunks.length-1], all=new Float32Array(last.f+last.d.length-r.f0);
+    for(const ch of r.chunks) all.set(ch.d,ch.f-r.f0);
+    let t0n=r.startSample+(r.f0-r.startFrame), a=0;       // song sample of the first captured sample; the part before the song start is dropped
+    if(t0n<0){ a=-t0n; t0n=0; }
+    const data=all.slice(a,a+Math.max(0,songN-t0n));
+    if(!data.length) throw new Error("nothing was captured inside the song");
+    let pk=0; for(let i=0;i<data.length;i++){ const v=Math.abs(data[i]); if(v>pk) pk=v; }
+    await ttx("readwrite",s=>s.put({t0:t0n/r.sr,sr:r.sr,d:data.buffer},r.title+"|"+r.n));
+    const m=takesMeta(r.title); m[r.n]={t0:t0n/r.sr,dur:data.length/r.sr,at:Date.now(),pk:Math.round(pk*1000)/1000}; saveTakesMeta(r.title,m);
+    const ok=await sendTake(r.title,r.n); if(ok){ state.tsel=r.n; saveState(); }
+    renderTakes(); recMsg(`Saved take ${r.n} (${fmt(data.length/r.sr)}, peak ${pk>0?(20*Math.log10(pk)).toFixed(1):"-inf"} dBFS).`);
+  }catch(e){ renderTakes(); recMsg("Not saved: "+(e&&e.message||e)); }
+}
+$("recBtn").onclick=()=>{ if(rec) stopRec(); else startRec(); };
+renderTakes();
+
 // ---- 再生 ----
 $("play").onclick=async()=>{
+  if(rec){ stopRec(); return; }
   if(!loaded) return; await ensureEngine();
   if(playing){node.port.postMessage({type:"pause"});playing=false;$("play").textContent="Play";}
   else{node.port.postMessage({type:"play"});playing=true;$("play").textContent="Pause";}
 };
-$("stop").onclick=()=>{if(!loaded)return;node.port.postMessage({type:"pause"});playing=false;$("play").textContent="Play";goToStart();};
+$("stop").onclick=()=>{if(rec){stopRec();return;}if(!loaded)return;node.port.postMessage({type:"pause"});playing=false;$("play").textContent="Play";goToStart();};
 let seeking=false;
 $("seek").addEventListener("input",()=>{seeking=true;$("tcur").textContent=fmtCur($("seek").value/1000*durSec);});
-$("seek").addEventListener("change",()=>{seeking=false;if(!loaded)return;const v=Math.floor($("seek").value/1000*durSec*ctx.sampleRate);posSample=v;node.port.postMessage({type:"seek",v});});
+$("seek").addEventListener("change",()=>{seeking=false;if(!loaded||rec)return;const v=Math.floor($("seek").value/1000*durSec*ctx.sampleRate);posSample=v;node.port.postMessage({type:"seek",v});});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&ctx&&ctx.state==="suspended"&&playing)ctx.resume();});
 
 // ---- オフライン対応(アプリ本体だけをキャッシュ) ----
