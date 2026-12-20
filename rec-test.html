@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rec Test</title>
+<style>
+:root{--bg:#14161a;--panel:#1e2128;--line:#2e333d;--text:#e9ecf1;--sub:#9aa3b2;--accent:#4ea1ff}
+@media (prefers-color-scheme: light){:root{--bg:#f4f5f7;--panel:#fff;--line:#d9dde4;--text:#1b1f27;--sub:#5d6677;--accent:#0a6cdc}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif}
+body{padding:max(12px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))}
+h1{font-size:18px;margin:4px 0 8px}
+p{color:var(--sub);font-size:14px;margin:4px 0 10px}
+button,select{width:100%;font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;margin:6px 0}
+button.go{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+.bar{height:14px;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;width:0;background:var(--accent)}
+pre{white-space:pre-wrap;word-break:break-all;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:13px;min-height:6em}
+</style>
+</head>
+<body>
+<h1>録音テスト(確認用)</h1>
+<p>iPhoneで、入力の一覧・入力の切り替え・録音・遅れを調べるための、テスト用のページです。実際のアプリとは別です。</p>
+
+<button class="go" id="b0">0. この端末でできることを調べる</button>
+<button class="go" id="b1">1. マイクを許可して、入力を調べる</button>
+<select id="inp" aria-label="Input"><option>(1を押すと一覧が出ます)</option></select>
+<button class="go" id="b2">2. この入力で5秒録音して、聞く</button>
+<div class="bar"><i id="lvl"></i></div>
+<button class="go" id="b3">3. クリックを鳴らしながら録音して、遅れを測る</button>
+<p>3は、スピーカーの音がマイクに入る位置で行うか、インターフェイスの出力を入力へつないで行います。</p>
+<button id="bc">結果をコピーする</button>
+<pre id="log"></pre>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const out=$("log");
+const log=s=>{out.textContent+=s+"\n";};
+const err=(where,e)=>log(`[エラー] ${where}: ${e&&e.name||""} ${e&&e.message||e}`);
+let ctx=null,capNode=null,sink=null,stream=null,chunks=null,wUrl=null,levelOn=false;
+
+const CAP=`class Cap extends AudioWorkletProcessor{process(i){const c=i[0];if(c&&c[0]){this.port.postMessage({ch:c.length,t:currentTime,d:c[0].slice()});}return true;}}registerProcessor('cap',Cap);`;
+
+async function ensureCtx(){
+  try{ if(navigator.audioSession) navigator.audioSession.type="play-and-record"; }catch(e){ err("audioSession",e); }
+  if(!ctx){
+    ctx=new (window.AudioContext||window.webkitAudioContext)();
+    wUrl=URL.createObjectURL(new Blob([CAP],{type:"text/javascript"}));
+    await ctx.audioWorklet.addModule(wUrl);
+    sink=ctx.createGain(); sink.gain.value=0; sink.connect(ctx.destination);
+  }
+  if(ctx.state!=="running") await ctx.resume();
+}
+let srcNode=null;
+function stopStream(){
+  if(capNode){ capNode.port.onmessage=null; try{capNode.disconnect();}catch(e){} capNode=null; }
+  if(srcNode){ try{srcNode.disconnect();}catch(e){} srcNode=null; }
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+}
+const audioCons=id=>({audio:Object.assign({echoCancellation:false,noiseSuppression:false,autoGainControl:false},id?{deviceId:{exact:id}}:{})});
+function describe(tr){
+  const s=tr.getSettings?tr.getSettings():{};
+  return `入力「${tr.label}」 ch=${s.channelCount??"?"} sampleRate=${s.sampleRate??"?"} echoCancel=${s.echoCancellation} noiseSupp=${s.noiseSuppression} autoGain=${s.autoGainControl}`;
+}
+async function startCapture(){
+  stopStream(); chunks=[];
+  stream=await navigator.mediaDevices.getUserMedia(audioCons($("inp").value||null));
+  log(describe(stream.getAudioTracks()[0]));
+  const src=srcNode=ctx.createMediaStreamSource(stream);
+  capNode=new AudioWorkletNode(ctx,"cap",{numberOfInputs:1,numberOfOutputs:1});
+  capNode.port.onmessage=e=>{ if(chunks) chunks.push(e.data); const d=e.data.d; let m=0; for(let i=0;i<d.length;i++){const a=Math.abs(d[i]); if(a>m)m=a;} if(levelOn) $("lvl").style.width=Math.min(100,Math.max(0,(20*Math.log10(m+1e-9)+60)/60*100))+"%"; };
+  src.connect(capNode); capNode.connect(sink);
+}
+function flat(){ // 録音したチャンクを1本につなぐ(先頭の時刻も返す)
+  let n=0; for(const c of chunks) n+=c.d.length;
+  const x=new Float32Array(n); let o=0; for(const c of chunks){x.set(c.d,o);o+=c.d.length;}
+  return {x,t0:chunks.length?chunks[0].t:0,ch:chunks.length?chunks[0].ch:0};
+}
+const db=v=>(20*Math.log10(v+1e-9)).toFixed(1)+" dBFS";
+function stats(x){let p=0,s=0;for(let i=0;i<x.length;i++){const a=Math.abs(x[i]);if(a>p)p=a;s+=x[i]*x[i];}return {peak:p,rms:Math.sqrt(s/Math.max(1,x.length))};}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+$("b0").onclick=()=>{
+  out.textContent="";
+  log("UA: "+navigator.userAgent);
+  log("https(secure context): "+window.isSecureContext);
+  log("mediaDevices.getUserMedia: "+!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia));
+  log("AudioWorklet: "+("audioWorklet" in (window.AudioContext||window.webkitAudioContext).prototype));
+  log("navigator.audioSession: "+!!navigator.audioSession+(navigator.audioSession?" type="+navigator.audioSession.type:""));
+  log("AudioContext.setSinkId(出力先の選択): "+("setSinkId" in (window.AudioContext||window.webkitAudioContext).prototype));
+  log("HTMLMediaElement.setSinkId: "+("setSinkId" in HTMLMediaElement.prototype));
+  log("MediaRecorder: "+(typeof MediaRecorder!=="undefined"));
+  try{ const c=new (window.AudioContext||window.webkitAudioContext)(); log(`AudioContext sampleRate=${c.sampleRate} baseLatency=${c.baseLatency} outputLatency=${c.outputLatency}`); c.close(); }catch(e){ err("AudioContext",e); }
+};
+
+$("b1").onclick=async()=>{
+  try{
+    await ensureCtx();
+    const s=await navigator.mediaDevices.getUserMedia(audioCons(null));
+    log("許可されました。"); log(describe(s.getAudioTracks()[0]));
+    s.getTracks().forEach(t=>t.stop());
+    const list=await navigator.mediaDevices.enumerateDevices();
+    const ins=list.filter(d=>d.kind==="audioinput"), outs=list.filter(d=>d.kind==="audiooutput");
+    log(`入力 ${ins.length}個:`); ins.forEach((d,i)=>log(`  ${i+1}. ${d.label||"(名前なし)"}  [${d.deviceId.slice(0,8)}]`));
+    log(`出力 ${outs.length}個:`); outs.forEach((d,i)=>log(`  ${i+1}. ${d.label||"(名前なし)"}  [${d.deviceId.slice(0,8)}]`));
+    const sel=$("inp"); sel.innerHTML="";
+    ins.forEach(d=>{const o=document.createElement("option");o.value=d.deviceId;o.textContent=d.label||d.deviceId.slice(0,8);sel.appendChild(o);});
+    if(!ins.length) sel.innerHTML="<option value=''>(入力なし)</option>";
+  }catch(e){ err("入力を調べる",e); }
+};
+
+$("b2").onclick=async()=>{
+  try{
+    await ensureCtx(); levelOn=true;
+    await startCapture();
+    log("録音中…5秒"); await sleep(5000);
+    stopStream(); levelOn=false; $("lvl").style.width="0";
+    const {x,t0,ch}=flat(); const st=stats(x);
+    log(`録音しました: ${(x.length/ctx.sampleRate).toFixed(2)}秒 ch=${ch} ピーク=${db(st.peak)} 平均=${db(st.rms)}`);
+    if(st.peak<0.001) log("(ほぼ無音です。入力の選び方か、つなぎ方を確かめてください)");
+    const buf=ctx.createBuffer(1,x.length,ctx.sampleRate); buf.copyToChannel(x,0);
+    const s=ctx.createBufferSource(); s.buffer=buf; s.connect(ctx.destination); s.start();
+    log("聞き返しています…");
+  }catch(e){ levelOn=false; err("録音",e); }
+};
+
+$("b3").onclick=async()=>{
+  try{
+    await ensureCtx(); levelOn=true;
+    await startCapture();
+    await sleep(800);
+    // 1000Hzの短い音(20ms)を、いまから1秒後に鳴らす
+    const sr=ctx.sampleRate, n=Math.round(sr*0.02), b=ctx.createBuffer(1,n,sr), d=b.getChannelData(0);
+    for(let i=0;i<n;i++) d[i]=0.8*Math.sin(2*Math.PI*1000*i/sr)*Math.min(1,(n-i)/(sr*0.002));
+    const T=ctx.currentTime+1.0;
+    const s=ctx.createBufferSource(); s.buffer=b; s.connect(ctx.destination); s.start(T);
+    log(`クリックを ctx時刻 ${T.toFixed(4)} s に予約しました`);
+    await sleep(2500);
+    stopStream(); levelOn=false; $("lvl").style.width="0";
+    const {x,t0}=flat();
+    // 予約より前の0.5秒で、雑音の大きさを測る
+    const i0=Math.max(0,Math.round((T-0.6-t0)*sr)), i1=Math.max(i0+1,Math.round((T-0.1-t0)*sr));
+    let noise=0; for(let i=i0;i<i1&&i<x.length;i++) noise=Math.max(noise,Math.abs(x[i]));
+    const thr=Math.max(0.02,noise*6);
+    let hit=-1; for(let i=Math.round((T-0.05-t0)*sr);i<x.length;i++){ if(Math.abs(x[i])>thr){hit=i;break;} }
+    log(`雑音ピーク=${db(noise)} しきい値=${db(thr)}`);
+    if(hit<0) log("クリックを検出できませんでした。スピーカーの音量を上げるか、マイクを近づけてください。");
+    else{
+      const tHit=t0+hit/sr, delay=(tHit-T)*1000;
+      log(`クリックを検出: 予約から ${delay.toFixed(1)} ms 後(往復の遅れ)`);
+      log(`参考: baseLatency=${(ctx.baseLatency*1000).toFixed(1)} ms outputLatency=${ctx.outputLatency!==undefined?(ctx.outputLatency*1000).toFixed(1)+" ms":"(取れません)"}`);
+    }
+  }catch(e){ levelOn=false; err("遅れの測定",e); }
+};
+
+$("bc").onclick=async()=>{ try{ await navigator.clipboard.writeText(out.textContent); log("(コピーしました)"); }catch(e){ err("コピー",e); } };
+</script>
+</body>
+</html>
