@@ -61,7 +61,7 @@ select{width:100%;margin-top:8px}
 </style>
 </head>
 <body>
-<h1><span>Super Stand-in Mecha Jacky</span><span class="ver">Ver 23</span></h1>
+<h1><span>Super Stand-in Mecha Jacky</span><span class="ver">Ver 24</span></h1>
 <button class="pick" id="pick">Load audio files from this device</button>
 <button id="forget" hidden style="width:100%;margin-top:6px">Remove stored audio from this device</button>
 <input type="file" id="files" multiple accept=".m4a,.json,audio/*,application/json" hidden>
@@ -139,7 +139,12 @@ select{width:100%;margin-top:8px}
   </div>
   <div class="row" style="margin-top:8px">
     <select id="recCh" disabled aria-label="Input channel" style="margin-top:0;flex:1;min-width:0"><option value="0">Input 1</option><option value="1">Input 2</option><option value="mix">Mix (1+2)</option></select>
-    <select id="recPre" disabled aria-label="Pre-roll" style="margin-top:0;flex:1;min-width:0"><option value="0">No pre-roll</option><option value="2">Pre-roll 2 s</option><option value="4">Pre-roll 4 s</option><option value="6">Pre-roll 6 s</option><option value="8">Pre-roll 8 s</option></select>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <span class="mk" style="width:auto">Pre-roll</span>
+    <button id="preM4" class="tight" disabled style="flex:1 1 0">−4</button><button id="preM1" class="tight" disabled style="flex:1 1 0">−1</button>
+    <input type="number" id="recPre" min="0" max="32" step="1" value="4" inputmode="numeric" disabled class="num" style="flex:1.4 1 0;text-align:center" aria-label="Pre-roll in beats">
+    <button id="preP1" class="tight" disabled style="flex:1 1 0">+1</button><button id="preP4" class="tight" disabled style="flex:1 1 0">+4</button><span>beats</span>
   </div>
   <button id="recBtn" disabled style="width:100%;font-weight:700;margin-top:8px">Record</button>
   <div class="status" id="recMsg"></div>
@@ -583,7 +588,7 @@ function updateTime(){
   const sr=ctx?ctx.sampleRate:44100; const t=posSample/sr;
   if(!seeking){$("tcur").textContent=fmtCur(t); if(durSec)$("seek").value=Math.round(t/durSec*1000);}
 }
-function setEnabled(on){["play","stop","seek","rate","rateReset","rbtn","bpmMinus","bpmPlus","export","startM4","startM1","startP1","startP4","startSet","startReset","cdelayIn","cDm100","cDm10","cDm1","cDp1","cDp10","cDp100","cReset","cHard","mAdd","mUBar","mUBeat","mUFree","mTri","mHead","mHeadReset","recBtn","recRefresh","recIn","recCh","recPre"].forEach(id=>$(id).disabled=!on);}
+function setEnabled(on){["play","stop","seek","rate","rateReset","rbtn","bpmMinus","bpmPlus","export","startM4","startM1","startP1","startP4","startSet","startReset","cdelayIn","cDm100","cDm10","cDm1","cDp1","cDp10","cDp100","cReset","cHard","mAdd","mUBar","mUBeat","mUFree","mTri","mHead","mHeadReset","recBtn","recRefresh","recIn","recCh","recPre","preM4","preM1","preP1","preP4"].forEach(id=>$(id).disabled=!on);}
 
 $("rate").oninput=()=>{ if(!meta) return; state.rate=Math.min(1.4,Math.max(0.6,parseFloat($("rate").value)/meta.bpm)); $("bpmText").textContent=`${(meta.bpm*state.rate).toFixed(1)} BPM (original ${meta.bpm.toFixed(1)}, ${Math.round(state.rate*100)}%)`; node&&node.port.postMessage({type:"rate",v:state.rate}); };
 $("rate").onchange=saveState;
@@ -713,9 +718,12 @@ function capUrl(){ if(!capUrlV) capUrlV=URL.createObjectURL(new Blob([CAPSRC],{t
 const recPrefs=(()=>{const d={dev:"",ch:"0",pre:"4"};try{Object.assign(d,JSON.parse(localStorage.getItem(RKEY)||"{}"));}catch(e){}return d;})();
 function saveRecPrefs(){ try{localStorage.setItem(RKEY,JSON.stringify(recPrefs));}catch(e){} }
 $("recCh").value=recPrefs.ch; if($("recCh").value!==recPrefs.ch) $("recCh").value="0";
-$("recPre").value=recPrefs.pre; if($("recPre").value!==recPrefs.pre) $("recPre").value="4";
+const preBeats=()=>Math.max(0,Math.min(32,Math.round(+$("recPre").value||0)));   // pre-roll: number of click beats before the Start point
+const setPre=v=>{ v=Math.max(0,Math.min(32,Math.round(+v||0))); $("recPre").value=v; recPrefs.pre=String(v); saveRecPrefs(); };
+setPre(recPrefs.pre);
 $("recCh").onchange=()=>{recPrefs.ch=$("recCh").value;saveRecPrefs();};
-$("recPre").onchange=()=>{recPrefs.pre=$("recPre").value;saveRecPrefs();};
+$("recPre").onchange=()=>setPre($("recPre").value);
+$("preM4").onclick=()=>setPre(preBeats()-4); $("preM1").onclick=()=>setPre(preBeats()-1); $("preP1").onclick=()=>setPre(preBeats()+1); $("preP4").onclick=()=>setPre(preBeats()+4);
 $("recIn").onchange=()=>{recPrefs.dev=$("recIn").value;saveRecPrefs();};
 const recMsg=t=>{$("recMsg").textContent=t;};
 const setAS=t=>{ try{ if(navigator.audioSession) navigator.audioSession.type=t; }catch(e){} };
@@ -778,13 +786,13 @@ $("recRefresh").onclick=async()=>{
   setAS("playback");
 };
 
-// pre-roll: K clicks at the click interval before the Start point; the song starts at startFrame (0.5 s plus the pre-roll from now)
+// pre-roll: K click beats before the Start point, at the song's own click times. If the song has fewer than K beats before the Start point, the first interval is repeated backwards.
+// The song starts at startFrame (0.5 s plus the pre-roll from now)
 function prePlan(){
-  const sr=ctx.sampleRate, c=meta.click_times_sec, b=nearestBeat(state.start);
-  const ib=b>=0?(b+1<c.length?c[b+1]-c[b]:(b>0?c[b]-c[b-1]:0.5)):0.5;
-  const pre=+$("recPre").value, K=pre>0?Math.max(1,Math.round(pre/ib)):0;
-  const startFrame=Math.round(ctx.currentTime*sr)+Math.round(sr*(0.5+K*ib));
-  const pf=new Float64Array(K); for(let j=0;j<K;j++) pf[j]=startFrame-Math.round((K-j)*ib*sr);
+  const sr=ctx.sampleRate, c=meta.click_times_sec, b=nearestBeat(state.start), K=preBeats();
+  const first=c.length>1?c[1]-c[0]:0.5, d=j=>b<0?j*0.5:(b-j>=0?c[b]-c[b-j]:(c[b]-c[0])+(j-b)*first);   // seconds from beat j before the Start point to the Start point
+  const startFrame=Math.round(ctx.currentTime*sr)+Math.round(sr*(0.5+(K?d(K):0)));
+  const pf=new Float64Array(K); for(let i=0;i<K;i++) pf[i]=startFrame-Math.round(d(K-i)*sr);
   return {startFrame,pf};
 }
 async function startRec(){
@@ -851,7 +859,7 @@ $("play").onclick=async()=>{
   if(playing){node.port.postMessage({type:"pause"});playing=false;$("play").textContent="Play";}
   else{
     // with a Take selected, Play from the Start point also plays the pre-roll (the clicks and the Take's lead-in), as it was recorded
-    if(state.tsel!=null&&+$("recPre").value>0&&Math.abs(state.rate-1)<0.002&&Math.abs(posSample-startSample())<2){ const {startFrame,pf}=prePlan(); node.port.postMessage({type:"playAt",v:startSample(),pre:pf,frame:startFrame},[pf.buffer]); }
+    if(state.tsel!=null&&preBeats()>0&&Math.abs(state.rate-1)<0.002&&Math.abs(posSample-startSample())<2){ const {startFrame,pf}=prePlan(); node.port.postMessage({type:"playAt",v:startSample(),pre:pf,frame:startFrame},[pf.buffer]); }
     else node.port.postMessage({type:"play"});
     playing=true;$("play").textContent="Pause";}
 };
