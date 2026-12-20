@@ -18,7 +18,8 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif}
 body{padding:max(12px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))}
-h1{font-size:18px;margin:4px 0 12px}
+h1{font-size:18px;margin:4px 0 12px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+h1 .ver{font-size:13px;font-weight:400;color:var(--sub);white-space:nowrap}
 select,button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 button:disabled,input:disabled,select:disabled{opacity:.4}
 select{width:100%;margin-top:8px}
@@ -55,7 +56,7 @@ select{width:100%;margin-top:8px}
 </style>
 </head>
 <body>
-<h1>Rehearsal Mixer</h1>
+<h1><span>Super Stand-in Mecha Jacky</span><span class="ver">Ver 18</span></h1>
 <button class="pick" id="pick">Load audio files from this device</button>
 <button id="forget" hidden style="width:100%;margin-top:6px">Remove stored audio from this device</button>
 <input type="file" id="files" multiple accept=".m4a,.json,audio/*,application/json" hidden>
