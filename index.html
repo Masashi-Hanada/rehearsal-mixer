@@ -70,15 +70,25 @@ select{width:100%;margin-top:8px}
 #freeBox{display:none}
 .free #freeBox{display:block}
 .free #tempo,.free #startBox,.free #cstartBox,.free #cmuteBox,.free #cpBox{display:none}
+.tabs{display:flex;gap:6px;margin:8px 0}
+.tabs button{flex:1 1 0;min-width:0;padding:10px 4px;font-weight:700}
+.tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.pane{display:none}
+body[data-tab="mix"] #pane-mix,body[data-tab="click"] #pane-click,body[data-tab="rec"] #pane-rec,body[data-tab="songs"] #pane-songs{display:block}
+.free .tabs [data-tab="click"]{display:none}
+#pane-songs .pick{margin-top:8px}
+
 </style>
 </head>
 <body>
-<h1><span>Super Stand-in Mecha Jacky</span><span class="ver">Ver 33</span></h1>
-<button class="pick" id="pick">Load audio files from this device</button>
-<button id="forget" hidden style="width:100%;margin-top:6px">Remove stored audio from this device</button>
-<input type="file" id="files" multiple accept=".m4a,.json,audio/*,application/json" hidden>
+<h1><span>Super Stand-in Mecha Jacky</span><span class="ver">Ver 34</span></h1>
 <select id="song" aria-label="Song"><option value="" disabled selected>Choose a song…</option><option value="__free__">Free recording (no song)</option></select>
 <div class="status" id="status">Choose the song files (…__drums.m4a etc.) from the Files app. …__meta.json is optional: without it the app finds the beats in the drums itself. You can select all songs at once.</div>
+<div class="tabs" role="tablist"><button role="tab" data-tab="mix" aria-selected="true">Mix</button><button role="tab" data-tab="click" aria-selected="false">Click</button><button role="tab" data-tab="rec" aria-selected="false">Rec</button><button role="tab" data-tab="songs" aria-selected="false">Songs</button></div>
+
+<div class="pane" id="pane-mix" role="tabpanel">
+
+<div id="chs"></div>
 
 <div class="tempo" id="tempo">
   <div class="top"><span>Tempo &amp; Key</span><span class="bpm" id="bpmText">-</span></div>
@@ -97,7 +107,7 @@ select{width:100%;margin-top:8px}
     <button id="keyReset" disabled style="flex:1.2 1 0">Reset key</button>
   </div>
   <div class="status" id="keyMsg" style="margin:6px 0 0"></div>
-  <p class="help">Key moves every part except Drums, the click and the Take, in semitones. The tempo does not change. It is applied a moment after you stop tapping and takes a few seconds. Stop playback first.</p>
+  <p class="help">Key: every part except Drums, the click and the Take. The tempo stays. Applied a moment after you stop tapping (a few seconds). Stop playback first.</p>
 </div>
 
 <div class="tempo" id="freeBox">
@@ -109,6 +119,10 @@ select{width:100%;margin-top:8px}
   </div>
   <p class="help">No song: a click runs at this tempo (silence it with the Click M button). Takes can be up to 5 minutes. The pre-roll counts in before 0:00.</p>
 </div>
+
+</div>
+
+<div class="pane" id="pane-click" role="tabpanel">
 
 <div class="tempo" id="startBox">
   <div class="top"><span>Start point</span><span class="bpm" id="startText">0:00.00 (beat 1)</span></div>
@@ -168,6 +182,10 @@ select{width:100%;margin-top:8px}
   <p class="help">For a stretch where the click is off (a fill, a break). Go to a bar that is right and tap Source here; go to the first bar of the bad stretch and tap Paste at here; set how many bars; tap Copy and paste. The beat spacing of the copied bars replaces the stretch. The beats just before and after the stretch do not move. Bars follow the bar head and the 3/4 setting above. Saved per song. The audio and the mute ranges do not change. Stop playback first.</p>
 </div>
 
+</div>
+
+<div class="pane" id="pane-rec" role="tabpanel">
+
 <div class="tempo" id="recBox">
   <div class="top"><span>Record</span><span class="bpm" id="recText">No takes yet</span></div>
   <div class="row">
@@ -201,7 +219,15 @@ select{width:100%;margin-top:8px}
   <p class="help">Record plays the pre-roll clicks, then the song from the Start point, and records the chosen input. Tempo must be 100%. Up to 10 takes per song, kept on this device apart from the audio files. Tap a take number to play it as the Take part (tap again to unselect).</p>
 </div>
 
-<div id="chs"></div>
+</div>
+
+<div class="pane" id="pane-songs" role="tabpanel">
+<button class="pick" id="pick">Load audio files from this device</button>
+<button id="forget" hidden style="width:100%;margin-top:6px">Remove stored audio from this device</button>
+<input type="file" id="files" multiple accept=".m4a,.json,audio/*,application/json" hidden>
+  <div class="row"><button class="pick" id="export" disabled>Export 2-mix (MP3)</button></div>
+  <div class="status" id="exportOut"></div>
+</div>
 
 <div class="transport">
   <input type="range" id="seek" min="0" max="1000" value="0" disabled aria-label="Seek">
@@ -209,8 +235,6 @@ select{width:100%;margin-top:8px}
   <div class="row vrow"><span class="name">Song vol</span><input type="range" id="svol" min="0" max="100" value="100" disabled aria-label="Song volume (this song only)"><span class="vol" id="svolT">100</span></div>
   <div class="row vrow"><span class="name">Master</span><input type="range" id="mvol" min="0" max="100" value="100" aria-label="Master volume (all songs)"><span class="vol" id="mvolT">100</span></div>
   <div class="row"><button class="big play" id="play" disabled>Play</button><button class="big" id="stop" disabled>Stop</button></div>
-  <div class="row"><button class="pick" id="export" disabled>Export 2-mix (MP3)</button></div>
-  <div class="status" id="exportOut"></div>
 </div>
 
 <script src="lame.min.js"></script>
@@ -458,7 +482,7 @@ function showSongs(list,note){
   const ph=document.createElement("option"); ph.value=""; ph.textContent=names.length?"Choose a song…":"No readable files"; ph.disabled=true; ph.selected=true; sel.appendChild(ph);
   const fo=document.createElement("option"); fo.value=FREE; fo.textContent="Free recording (no song)"; sel.appendChild(fo);
   names.forEach(t=>{const s=songs.get(t); const ok=STEMKEYS.every(k=>s.files[k]); const o=document.createElement("option"); o.value=t; o.textContent=t.replace(/_/g," ")+(ok?"":" (files missing)"); o.disabled=!ok; sel.appendChild(o);});
-  sel.disabled=false; $("forget").hidden=!names.length;
+  sel.disabled=false; $("forget").hidden=!names.length; if(!names.length) showTab("songs");   // nothing stored yet: the Songs tab has the Load button
   $("status").textContent=names.length?`${note} ${names.length} song(s). Choose one; only that song is loaded.`+(ignored?` (${ignored} file(s) with unrecognized names ignored: ${bad.slice(0,3).join(", ")}${bad.length>3?" …":""})`:""):"No files named like \"Song__drums.m4a\" were found."+(bad.length?` Names seen: ${bad.slice(0,3).join(", ")}${bad.length>3?" …":""}`:"");
   return names.length;
 }
@@ -480,6 +504,15 @@ $("forget").onclick=async()=>{
 };
 (async()=>{ try{ const db=await idb(); const keys=await idbTx(db,"readonly",st=>st.getAllKeys()); if(keys&&keys.length) showSongs(keys.map(k=>new Stored(k)),"Restored"); }catch(e){} })();
 $("song").onchange=e=>loadSong(e.target.value);
+// ---- Tabs: Mix / Click / Rec / Songs. The song, the status and the transport stay on screen. The last tab is remembered ----
+const TABKEY="rehearsal-mixer-pwa-tab";
+function showTab(t){
+  if(!["mix","click","rec","songs"].includes(t)) t="mix"; document.body.dataset.tab=t;
+  document.querySelectorAll(".tabs button").forEach(b=>{ const on=b.dataset.tab===t; b.classList.toggle("on",on); b.setAttribute("aria-selected",on); });
+  try{ localStorage.setItem(TABKEY,t); }catch(e){}
+}
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+{ let t0="mix"; try{ t0=localStorage.getItem(TABKEY)||"mix"; }catch(e){} showTab(t0); }
 
 // ---- 音声エンジン ----
 let wUrl=null;
@@ -879,7 +912,7 @@ $("keyReset").onclick=()=>{ clearTimeout(keyTimer); keyWant=null; applyKey(0); }
 
 // ---- 1曲ずつ読み込み(前の曲は捨てる) ----
 async function loadSong(title){
-  const token=++loadToken, free=title===FREE; document.body.classList.toggle("free",free); setEnabled(false); loaded=false; playing=false; $("play").textContent="Play";
+  const token=++loadToken, free=title===FREE; document.body.classList.toggle("free",free); if(free&&document.body.dataset.tab==="click") showTab("mix"); setEnabled(false); loaded=false; playing=false; $("play").textContent="Play";
   cur=title; state=loadState(title); meta=null; songN=0; renderTakes(); renderMutes(); updateStartUI(); posSample=0; durSec=0; $("tcur").textContent=fmtCur(0); $("tdur").textContent="0:00"; $("seek").value=0;
   buildChannels(); updateTempoUI(); updateVolUI(); applyOut(); clearTimeout(keyTimer); keyWant=null; updateKeyUI(); $("keyMsg").textContent="";
   const s=songs.get(title);
