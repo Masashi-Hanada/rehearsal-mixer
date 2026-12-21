@@ -65,16 +65,16 @@ select{width:100%;margin-top:8px}
 #mtrHold{position:absolute;top:0;bottom:0;left:0;width:3px;background:var(--text)}
 #freeBox{display:none}
 .free #freeBox{display:block}
-.free #tempo,.free #startBox,.free #cstartBox,.free #cmuteBox{display:none}
+.free #tempo,.free #startBox,.free #cstartBox,.free #cmuteBox,.free #cpBox{display:none}
 </style>
 </head>
 <body>
-<h1><span>Super Stand-in Mecha Jacky</span><span class="ver">Ver 27</span></h1>
+<h1><span>Super Stand-in Mecha Jacky</span><span class="ver">Ver 29</span></h1>
 <button class="pick" id="pick">Load audio files from this device</button>
 <button id="forget" hidden style="width:100%;margin-top:6px">Remove stored audio from this device</button>
 <input type="file" id="files" multiple accept=".m4a,.json,audio/*,application/json" hidden>
 <select id="song" aria-label="Song"><option value="" disabled selected>Choose a song…</option><option value="__free__">Free recording (no song)</option></select>
-<div class="status" id="status">Choose the song files (…__drums.m4a etc.) and …__meta.json from the Files app. You can select all songs at once.</div>
+<div class="status" id="status">Choose the song files (…__drums.m4a etc.) from the Files app. …__meta.json is optional: without it the app finds the beats in the drums itself. You can select all songs at once.</div>
 
 <div class="tempo" id="tempo">
   <div class="top"><span>Tempo</span><span class="bpm" id="bpmText">-</span></div>
@@ -141,6 +141,21 @@ select{width:100%;margin-top:8px}
   <button id="mAdd" disabled style="width:100%;font-weight:700" title="Add a range that starts at the current position">Add range at current position</button>
   <div id="mlist"></div>
   <p class="help">Clicks that fall inside a range are not played. Beat times outside the ranges and the other parts do not move. Each range is saved per song. Use Now to take the current play position; the number is in seconds. Bar snaps the start and end to the first beat of a bar (4 beats per bar, 3 with 3/4 on); Beat snaps to a click beat; Free keeps the number as typed. Snapping applies when you add or edit a range, not to ranges already made.</p>
+</div>
+
+<div class="tempo" id="cpBox">
+  <div class="top"><span>Copy bars</span><span class="bpm" id="cpText">none</span></div>
+  <div class="row">
+    <button id="cpSrc" disabled style="flex:1 1 0" title="Use the bar at the current position as the bars to copy from">Source here</button><button id="cpDst" disabled style="flex:1 1 0" title="Use the bar at the current position as where the copy starts">Paste at here</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <span class="mk" style="width:auto">Bars</span><input type="number" id="cpN" min="1" max="64" step="1" value="4" inputmode="numeric" disabled class="num" style="text-align:center" aria-label="Number of bars to copy"><span>bars</span>
+  </div>
+  <p class="help" id="cpSel" style="margin:8px 0"></p>
+  <button id="cpGo" disabled style="width:100%;font-weight:700">Copy and paste</button>
+  <div class="status" id="cpMsg"></div>
+  <div id="cpList"></div>
+  <p class="help">For a stretch where the click is off (a fill, a break). Go to a bar that is right and tap Source here; go to the first bar of the bad stretch and tap Paste at here; set how many bars; tap Copy and paste. The beat spacing of the copied bars replaces the stretch. The beats just before and after the stretch do not move. Bars follow the bar head and the 3/4 setting above. Saved per song. The audio and the mute ranges do not change. Stop playback first.</p>
 </div>
 
 <div class="tempo" id="chardBox">
@@ -390,8 +405,8 @@ let playing=false,loaded=false,durSec=0,posSample=0,loadToken=0;
 
 // ---- 保存(音量・ミュート・ソロ・テンポ・R) ----
 const KEY=t=>"rehearsal-mixer-pwa:"+t;
-function defaultState(){const s={svol:1,tsel:null,fbpm:100,rate:1,r:false,start:0,cdelay:0,chard:false,cmutes:[],tri:false,bhead:null,munit:"bar"};PARTS.forEach(p=>s[p.key]={vol:p.key==="click"?0.7:0.8,mute:false,solo:false});return s;}
-function loadState(t){const d=defaultState();try{const s=JSON.parse(localStorage.getItem(KEY(t))||"null");if(s){if(Number.isInteger(s.tsel)&&s.tsel>=1&&s.tsel<=10)d.tsel=s.tsel;if(typeof s.fbpm==="number")d.fbpm=Math.min(300,Math.max(30,Math.round(s.fbpm*10)/10));if(typeof s.svol==="number")d.svol=Math.min(1,Math.max(0,s.svol));if(typeof s.rate==="number")d.rate=Math.min(1.4,Math.max(0.6,s.rate));d.r=!!s.r;if(typeof s.start==="number"&&s.start>=0)d.start=s.start;if(typeof s.cdelay==="number"&&s.cdelay>=0)d.cdelay=Math.min(60000,Math.round(s.cdelay));d.chard=!!s.chard;d.tri=!!s.tri;if(typeof s.bhead==="number"&&s.bhead>=0)d.bhead=Math.floor(s.bhead);if(["bar","beat","free"].includes(s.munit))d.munit=s.munit;if(Array.isArray(s.cmutes))d.cmutes=s.cmutes.filter(r=>r&&isFinite(r.s)&&isFinite(r.e)&&r.s>=0).slice(0,50).map(r=>({s:+r.s,e:+r.e}));PARTS.forEach(p=>{if(s[p.key])Object.assign(d[p.key],s[p.key]);});}}catch(e){}return d;}
+function defaultState(){const s={svol:1,tsel:null,fbpm:100,rate:1,r:false,start:0,cdelay:0,chard:false,cmutes:[],bcopy:[],tri:false,bhead:null,munit:"bar"};PARTS.forEach(p=>s[p.key]={vol:p.key==="click"?0.7:0.8,mute:false,solo:false});return s;}
+function loadState(t){const d=defaultState();try{const s=JSON.parse(localStorage.getItem(KEY(t))||"null");if(s){if(Number.isInteger(s.tsel)&&s.tsel>=1&&s.tsel<=10)d.tsel=s.tsel;if(typeof s.fbpm==="number")d.fbpm=Math.min(300,Math.max(30,Math.round(s.fbpm*10)/10));if(typeof s.svol==="number")d.svol=Math.min(1,Math.max(0,s.svol));if(typeof s.rate==="number")d.rate=Math.min(1.4,Math.max(0.6,s.rate));d.r=!!s.r;if(typeof s.start==="number"&&s.start>=0)d.start=s.start;if(typeof s.cdelay==="number"&&s.cdelay>=0)d.cdelay=Math.min(60000,Math.round(s.cdelay));d.chard=!!s.chard;d.tri=!!s.tri;if(typeof s.bhead==="number"&&s.bhead>=0)d.bhead=Math.floor(s.bhead);if(["bar","beat","free"].includes(s.munit))d.munit=s.munit;if(Array.isArray(s.cmutes))d.cmutes=s.cmutes.filter(r=>r&&isFinite(r.s)&&isFinite(r.e)&&r.s>=0).slice(0,50).map(r=>({s:+r.s,e:+r.e}));if(Array.isArray(s.bcopy))d.bcopy=s.bcopy.filter(o=>o&&Number.isInteger(o.s)&&Number.isInteger(o.d)&&Number.isInteger(o.n)&&Number.isInteger(o.b)&&o.s>=0&&o.d>=0&&o.n>=1&&o.n<=64&&(o.b===3||o.b===4)).slice(0,50).map(o=>({s:o.s,d:o.d,n:o.n,b:o.b}));PARTS.forEach(p=>{if(s[p.key])Object.assign(d[p.key],s[p.key]);});}}catch(e){}return d;}
 function saveState(){try{localStorage.setItem(KEY(cur),JSON.stringify(state));}catch(e){}}
 
 // ---- Song volume (per song, in state.svol) and master volume (all songs, own key). Live output only; the 2-mix export does not use them ----
@@ -438,7 +453,7 @@ function showSongs(list,note){
   const names=[...songs.keys()].sort((a,b)=>a.localeCompare(b,"ja",{numeric:true}));
   const ph=document.createElement("option"); ph.value=""; ph.textContent=names.length?"Choose a song…":"No readable files"; ph.disabled=true; ph.selected=true; sel.appendChild(ph);
   const fo=document.createElement("option"); fo.value=FREE; fo.textContent="Free recording (no song)"; sel.appendChild(fo);
-  names.forEach(t=>{const s=songs.get(t); const ok=STEMKEYS.every(k=>s.files[k])&&s.meta; const o=document.createElement("option"); o.value=t; o.textContent=t.replace(/_/g," ")+(ok?"":" (files missing)"); o.disabled=!ok; sel.appendChild(o);});
+  names.forEach(t=>{const s=songs.get(t); const ok=STEMKEYS.every(k=>s.files[k]); const o=document.createElement("option"); o.value=t; o.textContent=t.replace(/_/g," ")+(ok?"":" (files missing)"); o.disabled=!ok; sel.appendChild(o);});
   sel.disabled=false; $("forget").hidden=!names.length;
   $("status").textContent=names.length?`${note} ${names.length} song(s). Choose one; only that song is loaded.`+(ignored?` (${ignored} file(s) with unrecognized names ignored)`:""):"No files named like \"Song__drums.m4a\" were found.";
   return names.length;
@@ -609,6 +624,51 @@ $("mAdd").onclick=()=>{
 $("mTri").onchange=()=>{ state.tri=$("mTri").checked; updateMuteCfgUI(); saveState(); };
 $("mHead").onclick=()=>{ const i=nearestBeat(posSample/ctx.sampleRate); if(i<0) return; state.bhead=i; updateMuteCfgUI(); saveState(); };
 $("mHeadReset").onclick=()=>{ state.bhead=null; updateMuteCfgUI(); saveState(); };
+// ---- Copy bars: the beat times of a stretch are replaced with the beat spacing of good bars. The beats just before and after the stretch do not move ----
+let cpS=-1, cpD=-1;
+const barNo=i=>Math.floor((i-barHead())/beatsPerBar())+1;
+function barHeadIdx(sec){ const c=meta&&meta.click_times_sec; if(!c||!c.length) return -1; const i=nearestBeat(sec), b=beatsPerBar(); return i-((((i-barHead())%b)+b)%b); }
+function cpApply(){   // rebuild the click times from the file's own beats (meta.orig) and the saved copies
+  if(!meta||!meta.orig) return; const t=meta.orig.slice();
+  for(const o of state.bcopy){
+    const e=o.n*o.b; if(o.s<0||o.d<0||o.s+e>=t.length||o.d+e>=t.length) continue;
+    const den=t[o.s+e]-t[o.s], f=(t[o.d+e]-t[o.d])/den; if(!(den>0)||!isFinite(f)) continue;
+    const s0=t[o.s], d0=t[o.d], src=t.slice(o.s,o.s+e); for(let j=1;j<e;j++) t[o.d+j]=d0+f*(src[j]-s0);
+  }
+  meta.click_times_sec=t;
+}
+function cpSend(){
+  const sr=ctx.sampleRate, times=Float64Array.from(meta.click_times_sec,t=>t*sr), acc=new Uint8Array(times.length);
+  node.port.postMessage({type:"clicks",times,acc},[times.buffer,acc.buffer]);
+  const b=nearestBeat(state.start); if(b>=0) state.start=meta.click_times_sec[b]; updateStartUI();
+}
+function cpRender(){
+  if(!state) return; const L=state.bcopy, O=(meta&&(meta.orig||meta.click_times_sec))||[], tt=i=>fmtT(O[i]||0);
+  $("cpText").textContent=L.length?`${L.length} paste${L.length>1?"s":""}`:"none";
+  $("cpSel").textContent=`Source: ${cpS>=0?`bar ${barNo(cpS)} (${tt(cpS)})`:"not set"}. Paste at: ${cpD>=0?`bar ${barNo(cpD)} (${tt(cpD)})`:"not set"}.`;
+  const box=$("cpList"); box.innerHTML="";
+  L.forEach((o,i)=>{
+    const el=document.createElement("div"); el.className="mrow";
+    el.innerHTML=`<div class="row"><b>#${i+1}</b><span class="mlab"></span><button class="tight" style="width:4.5em" aria-label="Delete paste ${i+1}">Delete</button></div>`;
+    el.querySelector(".mlab").textContent=`${o.n} bar${o.n>1?"s":""}: ${tt(o.s)} → ${tt(o.d)}`;
+    el.querySelector("button").onclick=()=>{ if(playing||rec) return $("cpMsg").textContent="Stop playback first."; state.bcopy.splice(i,1); cpApply(); cpSend(); cpRender(); saveState(); };
+    box.appendChild(el);
+  });
+}
+$("cpSrc").onclick=()=>{ cpS=barHeadIdx(posSample/ctx.sampleRate); cpRender(); };
+$("cpDst").onclick=()=>{ cpD=barHeadIdx(posSample/ctx.sampleRate); cpRender(); };
+$("cpGo").onclick=()=>{
+  if(!loaded||!meta||!meta.orig) return; const msg=$("cpMsg"), n=Math.floor(+$("cpN").value), b=beatsPerBar(), e=n*b, t=meta.click_times_sec;
+  if(playing||rec) return msg.textContent="Stop playback first.";
+  if(cpS<0||cpD<0) return msg.textContent="Set the source and the paste position first.";
+  if(!(n>=1&&n<=64)) return msg.textContent="Bars must be 1 to 64.";
+  if(cpS+e>=t.length||cpD+e>=t.length) return msg.textContent="The stretch runs past the last beat of the song.";
+  if(cpS===cpD) return msg.textContent="The source and the paste position are the same bar.";
+  if(state.bcopy.length>=50) return msg.textContent="Too many pastes (50). Delete one.";
+  const from=fmtT(t[cpS]), to=fmtT(t[cpD]);
+  state.bcopy.push({s:cpS,d:cpD,n,b}); cpApply(); cpSend(); cpRender(); saveState();
+  msg.textContent=`Pasted ${n} bar${n>1?"s":""} from ${from} onto ${to}.`;
+};
 // ---- Click offset: the click is muted for this many milliseconds after playback starts. Beat times and the other parts are untouched ----
 function updateCdelayUI(){ $("cdelayText").textContent=state&&state.cdelay>0?`${state.cdelay} ms`:"0 ms (off)"; $("cdelayIn").value=state?state.cdelay:0; }
 function setCdelay(ms){
@@ -620,7 +680,7 @@ function updateTime(){
   const sr=ctx?ctx.sampleRate:44100; const t=posSample/sr;
   if(!seeking){$("tcur").textContent=fmtCur(t); if(durSec)$("seek").value=Math.round(t/durSec*1000);}
 }
-function setEnabled(on){["play","stop","seek","rate","rateReset","rbtn","bpmMinus","bpmPlus","export","startM4","startM1","startP1","startP4","startSet","startReset","cdelayIn","cDm100","cDm10","cDm1","cDp1","cDp10","cDp100","cReset","cHard","mAdd","mUBar","mUBeat","mUFree","mTri","mHead","mHeadReset","recBtn","recRefresh","recIn","recCh","recPre","preM4","preM1","preP1","preP4","monBtn","peakReset","fbM5","fbM1","fbIn","fbP1","fbP5"].forEach(id=>$(id).disabled=!on);}
+function setEnabled(on){["play","stop","seek","rate","rateReset","rbtn","bpmMinus","bpmPlus","export","startM4","startM1","startP1","startP4","startSet","startReset","cdelayIn","cDm100","cDm10","cDm1","cDp1","cDp10","cDp100","cReset","cHard","mAdd","mUBar","mUBeat","mUFree","mTri","mHead","mHeadReset","recBtn","recRefresh","recIn","recCh","recPre","preM4","preM1","preP1","preP4","monBtn","peakReset","fbM5","fbM1","fbIn","fbP1","fbP5","cpSrc","cpDst","cpN","cpGo"].forEach(id=>$(id).disabled=!on);}
 
 $("rate").oninput=()=>{ if(!meta) return; state.rate=Math.min(1.4,Math.max(0.6,parseFloat($("rate").value)/meta.bpm)); $("bpmText").textContent=`${(meta.bpm*state.rate).toFixed(1)} BPM (original ${meta.bpm.toFixed(1)}, ${Math.round(state.rate*100)}%)`; node&&node.port.postMessage({type:"rate",v:state.rate}); };
 $("rate").onchange=saveState;
@@ -644,6 +704,106 @@ $("cHard").onclick=()=>{state.chard=!state.chard;updateHardUI();node&&node.port.
 $("cdelayIn").onchange=()=>setCdelay(parseFloat($("cdelayIn").value));
 $("rbtn").onclick=()=>{state.r=!state.r;updateTempoUI();node&&node.port.postMessage({type:"rmode",v:state.r});saveState();};
 
+// ---- Beat detection from the drums stem: the Mac script's method (process_song.py), ported ----
+// drum onset strength (log-mel spectral flux) -> tempo by autocorrelation (90-180 BPM) -> DP beat tracking (as librosa.beat.beat_track, tightness 100)
+// -> snap each beat to the nearest drum hit (within 40 ms, median-filtered) -> a click grid over the whole song (extended at the median interval)
+const rnd2=v=>{ const f=Math.floor(v), d=v-f; return d<0.5?f:d>0.5?f+1:(f%2===0?f:f+1); };   // round half to even (as numpy/python)
+function peakPick(x,preMax,postMax,preAvg,postAvg,delta,wait){
+  const n=x.length; let mn=Infinity; for(let i=0;i<n;i++) if(x[i]<mn) mn=x[i];
+  const at=i=>i<0||i>=n?mn:x[i], out=[];
+  for(let i=0;i<n;){
+    let mx=-Infinity, sm=0;
+    for(let j=i-preMax;j<=i+postMax;j++){ const v=at(j); if(v>mx) mx=v; }
+    for(let j=i-preAvg;j<=i+postAvg;j++) sm+=at(j);
+    if(x[i]===mx && x[i]>=sm/(preAvg+postAvg+1)+delta){ out.push(i); i+=wait+1; } else i++;
+  }
+  return out;
+}
+function beatTrack(env,hs,bpm0,tight){
+  const n=env.length; let mean=0; for(let i=0;i<n;i++) mean+=env[i]; mean/=n;
+  let ss=0; for(let i=0;i<n;i++) ss+=(env[i]-mean)*(env[i]-mean); const sd=Math.sqrt(ss/(n-1))||1;
+  const period=rnd2(60/(hs*bpm0)), P=Math.max(2,period);
+  const win=new Float64Array(2*P+1); for(let k=0;k<=2*P;k++){ const a=(k-P)*32/P; win[k]=Math.exp(-0.5*a*a); }
+  const local=new Float64Array(n); let lmax=0;
+  for(let i=0;i<n;i++){ let s=0; for(let k=0;k<=2*P;k++){ const j=i+k-P; if(j>=0&&j<n) s+=env[j]/sd*win[k]; } local[i]=s; if(s>lmax) lmax=s; }
+  const d0=-2*P, d1=-rnd2(P/2), tx=[]; for(let d=d0;d<=d1;d++) tx.push(-tight*Math.pow(Math.log(-d/P),2));
+  const cum=new Float64Array(n), back=new Int32Array(n); let first=true;
+  for(let i=0;i<n;i++){
+    let best=-Infinity, bd=0;
+    for(let d=d0;d<=d1;d++){ const j=i+d, c=tx[d-d0]+(j>=0?cum[j]:0); if(c>best){ best=c; bd=d; } }
+    cum[i]=local[i]+best;
+    if(first&&local[i]<0.01*lmax) back[i]=-1; else { back[i]=i+bd; first=false; }
+  }
+  const mk=[]; for(let i=0;i<n;i++){ const l=i>0?cum[i-1]:cum[i]-1, r=i<n-1?cum[i+1]:-Infinity; if(cum[i]>l&&cum[i]>=r) mk.push(i); }
+  const ms=mk.map(i=>cum[i]).sort((a,b)=>a-b), med=ms.length%2?ms[(ms.length-1)>>1]:(ms[ms.length/2-1]+ms[ms.length/2])/2;
+  let last=0; for(const i of mk) if(cum[i]>0.5*med&&i>last) last=i;
+  const bt=[last]; while(back[bt[bt.length-1]]>=0) bt.push(back[bt[bt.length-1]]); bt.reverse();
+  // trim weak beats at both ends (as librosa)
+  const hann=[0,0.5,1,0.5,0], sb=bt.map((_,k)=>{ let s=0; for(let m=0;m<5;m++){ const q=k+m-2; if(q>=0&&q<bt.length) s+=local[bt[q]]*hann[m]; } return s; });
+  let sq=0; for(const v of sb) sq+=v*v; const th=0.5*Math.sqrt(sq/sb.length);
+  let a=0,b=bt.length-1; while(a<=b&&!(sb[a]>th)) a++; while(b>=a&&!(sb[b]>th)) b--;
+  return bt.slice(a,b+1);
+}
+async function detectBeats(x,sr0,report){
+  const tick=()=>new Promise(r=>setTimeout(r,0));
+  const f=Math.max(1,Math.round(sr0/11025)), sr=sr0/f, n1=Math.floor(x.length/f), y=new Float32Array(n1);
+  for(let i=0;i<n1;i++){ let s=0; for(let k=0;k<f;k++) s+=x[i*f+k]; y[i]=s/f; }
+  const NF=512, hop=Math.round(sr*256/44100), hs=hop/sr, nb=40, nbin=NF/2+1;
+  const mel=h=>2595*Math.log10(1+h/700), imel=m=>700*(Math.pow(10,m/2595)-1);
+  const edge=[]; for(let i=0;i<nb+2;i++) edge.push(imel(mel(sr/2)*i/(nb+1)));
+  const bands=[]; for(let b=0;b<nb;b++){
+    const lo=edge[b], c=edge[b+1], hi=edge[b+2], k0=Math.max(0,Math.floor(lo*NF/sr)), k1=Math.min(nbin-1,Math.ceil(hi*NF/sr)), w=[];
+    for(let k=k0;k<=k1;k++){ const fr=k*sr/NF; w.push(fr>=lo&&fr<=c&&c>lo?(fr-lo)/(c-lo):fr>c&&fr<=hi&&hi>c?(hi-fr)/(hi-c):0); }
+    bands.push({k0,w});
+  }
+  const cosT=new Float64Array(NF/2), sinT=new Float64Array(NF/2); for(let i=0;i<NF/2;i++){ cosT[i]=Math.cos(2*Math.PI*i/NF); sinT[i]=Math.sin(2*Math.PI*i/NF); }
+  const rev=new Uint16Array(NF); for(let i=0;i<NF;i++){ let r=0; for(let b=1,v=i;b<NF;b<<=1,v>>=1) r=(r<<1)|(v&1); rev[i]=r; }
+  const hw=new Float64Array(NF); for(let i=0;i<NF;i++) hw[i]=0.5-0.5*Math.cos(2*Math.PI*i/NF);
+  const re=new Float64Array(NF), im=new Float64Array(NF), nF=Math.floor(n1/hop)+1, mdb=new Float32Array(nF*nb); let gmax=-Infinity;
+  for(let t=0;t<nF;t++){
+    const s0=t*hop-NF/2;
+    for(let i=0;i<NF;i++){ const q=s0+i; re[rev[i]]=q>=0&&q<n1?y[q]*hw[i]:0; im[rev[i]]=0; }
+    for(let len=2;len<=NF;len<<=1){ const half=len>>1, step=NF/len;
+      for(let i=0;i<NF;i+=len) for(let j=0;j<half;j++){ const wr=cosT[j*step], wi=-sinT[j*step], a=i+j, b=a+half, tr=re[b]*wr-im[b]*wi, ti=re[b]*wi+im[b]*wr; re[b]=re[a]-tr; im[b]=im[a]-ti; re[a]+=tr; im[a]+=ti; } }
+    for(let b=0;b<nb;b++){ const {k0,w}=bands[b]; let s=0; for(let k=0;k<w.length;k++){ const q=k0+k; s+=w[k]*(re[q]*re[q]+im[q]*im[q]); } const d=10*Math.log10(Math.max(1e-10,s)); mdb[t*nb+b]=d; if(d>gmax) gmax=d; }
+    if(t%1500===1499){ if(report) report(t/nF); await tick(); }
+  }
+  for(let i=0;i<mdb.length;i++) if(mdb[i]<gmax-80) mdb[i]=gmax-80;
+  const env=new Float64Array(nF);
+  const SH=Math.floor(NF/(2*hop));   // librosa delays the onset strength by n_fft/(2*hop) frames; the existing meta files have that delay, so keep it
+  for(let t=1;t+SH<nF;t++){ let s=0; for(let b=0;b<nb;b++){ const d=mdb[t*nb+b]-mdb[(t-1)*nb+b]; if(d>0) s+=d; } env[t+SH]=s/nb; }
+  // tempo: autocorrelation of the onset strength from where the drums start, 90-180 BPM
+  let em=0; for(let i=0;i<nF;i++) em+=env[i]; em/=nF;
+  let lo=0; while(lo<nF&&!(env[lo]>em*0.5)) lo++;
+  const L=nF-lo, sm=new Float64Array(L); let sg=0; for(let i=0;i<L;i++) sg+=env[lo+i]; sg/=L; for(let i=0;i<L;i++) sm[i]=env[lo+i]-sg;
+  const ac=l=>{ let s=0; for(let i=0;i+l<L;i++) s+=sm[i]*sm[i+l]; return s; }, a0=ac(0);
+  let bl=0, bv=-Infinity; for(let l=1;l*hs<=60/90+hs;l++){ const lag=l*hs; if(lag>60/180&&lag<60/90){ const v=ac(l)/a0; if(v>bv){ bv=v; bl=l; } } }
+  if(!bl) throw new Error("no tempo found");
+  const bpm0=60/(bl*hs);
+  const frames=beatTrack(env,hs,bpm0,100); if(frames.length<4) throw new Error("too few beats");
+  const b=frames.map(i=>i*hs);
+  const pk=peakPick(env,3,3,5,5,em*0.5,4).map(i=>i*hs);
+  const off=b.map(v=>{ let m=Infinity,o=0; for(const p of pk){ const d=Math.abs(p-v); if(d<m){ m=d; o=p-v; } } return Math.abs(o)<0.04?o:0; });
+  const mf=off.map((_,i)=>{ const w=[]; for(let k=-2;k<=2;k++) w.push(off[Math.min(off.length-1,Math.max(0,i+k))]); w.sort((p,q)=>p-q); return w[2]; });
+  const bb=b.map((v,i)=>v+mf[i]);
+  const dif=[]; for(let i=1;i<bb.length;i++) dif.push(bb[i]-bb[i-1]); const ds=dif.slice().sort((p,q)=>p-q), ib=ds.length%2?ds[(ds.length-1)>>1]:(ds[ds.length/2-1]+ds[ds.length/2])/2;
+  const dur=x.length/sr0, grid=bb.slice(); while(grid[grid.length-1]+ib<dur) grid.push(grid[grid.length-1]+ib);
+  const front=[]; for(let t=bb[0]-ib;t>=-1e-9;t-=ib) front.push(t);
+  return {bpm0, bpm:60/ib, times:front.reverse().concat(grid), detected:bb.length, first:bb[0], last:bb[bb.length-1]};
+}
+// meta for a song that has no __meta.json: found once from the drums, then kept (localStorage) until the drums file changes
+async function autoMeta(title,buf){
+  const key="rehearsal-mixer-pwa-ameta:"+title;
+  try{ const c=JSON.parse(localStorage.getItem(key)); if(c&&c.len===buf.length&&c.sr===buf.sampleRate&&c.meta&&Array.isArray(c.meta.click_times_sec)) return c.meta; }catch(e){}
+  const n=buf.length, a=buf.getChannelData(0); let x=a;
+  if(buf.numberOfChannels>1){ const b=buf.getChannelData(1); x=new Float32Array(n); for(let i=0;i<n;i++) x[i]=(a[i]+b[i])*0.5; }
+  let r; try{ r=await detectBeats(x,buf.sampleRate,p=>{ $("status").textContent=`Finding the beats in the drums… ${Math.round(p*100)}%`; }); }
+  catch(e){ throw new Error("Could not find the beats in the drums ("+(e&&e.message||e)+")"); }
+  const m={song:title,auto:true,bpm:Math.round(r.bpm*100)/100,bpm_median:Math.round(r.bpm*100)/100,bar_head_phase:0,click_times_sec:r.times.map(t=>Math.round(t*1e5)/1e5),click_accent:r.times.map(()=>false)};
+  try{ localStorage.setItem(key,JSON.stringify({len:buf.length,sr:buf.sampleRate,meta:m})); }catch(e){}
+  return m;
+}
+
 // ---- 1曲ずつ読み込み(前の曲は捨てる) ----
 async function loadSong(title){
   const token=++loadToken, free=title===FREE; document.body.classList.toggle("free",free); setEnabled(false); loaded=false; playing=false; $("play").textContent="Play";
@@ -653,12 +813,13 @@ async function loadSong(title){
   try{
     await ensureEngine();
     node.port.postMessage({type:"clear"});
-    meta=free?freeMeta(state.fbpm):JSON.parse(await s.meta.text()); updateTempoUI();
+    meta=free?freeMeta(state.fbpm):(s.meta?JSON.parse(await s.meta.text()):null); updateTempoUI();   // no __meta.json: the beats are found from the drums below
     const sr=ctx.sampleRate; let N=0;
     for(let i=0;i<(free?0:STEMKEYS.length);i++){
       const k=STEMKEYS[i]; const si=PARTS.find(p=>p.key===k).idx; $("status").textContent=`Loading ${i+1}/${STEMKEYS.length}: ${PARTS.find(p=>p.key===k).label}`;
       const ab=await s.files[k].arrayBuffer(); if(token!==loadToken) return;
       const buf=await ctx.decodeAudioData(ab); if(token!==loadToken) return;
+      if(!meta&&k==="drums"){ meta=await autoMeta(title,buf); if(token!==loadToken) return; updateTempoUI(); }
       const ch0=buf.getChannelData(0), nch=buf.numberOfChannels, len=buf.length;
       const q=new Int16Array(len);
       for(let j=0;j<len;j++){let v=ch0[j]; if(nch>1)v=(v+buf.getChannelData(1)[j])*0.5; q[j]=Math.max(-32768,Math.min(32767,Math.round(v*32767)));}
@@ -666,6 +827,7 @@ async function loadSong(title){
     }
     if(free){ N=Math.round(FREE_SEC*sr); node.port.postMessage({type:"len",n:N}); }
     songN=N; if(state.tsel!=null){ const ok=await sendTake(title,state.tsel); if(token!==loadToken) return; if(!ok){ state.tsel=null; saveState(); } }
+    meta.orig=meta.click_times_sec.slice(); cpApply(); cpS=-1; cpD=-1; cpRender(); $("cpMsg").textContent="";   // the saved bar copies are applied on every load
     const times=Float64Array.from(meta.click_times_sec,t=>t*sr); const acc=Uint8Array.from(meta.click_accent,()=>0);   // no accent: every click sounds the same (older metas flag the count)
     node.port.postMessage({type:"clicks",times,acc},[times.buffer,acc.buffer]);
     node.port.postMessage({type:"done"}); sendParams();
