@@ -35,6 +35,10 @@ select{width:100%;margin-top:8px}
 .btn-ms.on.m{background:var(--mute);border-color:var(--mute);color:#fff}
 .btn-ms.on.s{background:var(--solo);border-color:var(--solo);color:#000}
 .btn-r.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.clhead{display:flex;gap:4px}
+.clhead button{height:44px;padding:0;font-weight:700}
+.clhead .cl-hard{flex:1 1 auto}
+.clhead .cl-r{width:30px;flex:none}
 .vol{width:3em;text-align:right;color:var(--sub);font-variant-numeric:tabular-nums;font-size:14px}
 .tempo .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
 .tempo .bpm{font-weight:700;font-variant-numeric:tabular-nums}
@@ -69,7 +73,7 @@ select{width:100%;margin-top:8px}
 </style>
 </head>
 <body>
-<h1><span>Super Stand-in Mecha Jacky</span><span class="ver">Ver 31</span></h1>
+<h1><span>Super Stand-in Mecha Jacky</span><span class="ver">Ver 33</span></h1>
 <button class="pick" id="pick">Load audio files from this device</button>
 <button id="forget" hidden style="width:100%;margin-top:6px">Remove stored audio from this device</button>
 <input type="file" id="files" multiple accept=".m4a,.json,audio/*,application/json" hidden>
@@ -77,17 +81,23 @@ select{width:100%;margin-top:8px}
 <div class="status" id="status">Choose the song files (…__drums.m4a etc.) from the Files app. …__meta.json is optional: without it the app finds the beats in the drums itself. You can select all songs at once.</div>
 
 <div class="tempo" id="tempo">
-  <div class="top"><span>Tempo</span><span class="bpm" id="bpmText">-</span></div>
+  <div class="top"><span>Tempo &amp; Key</span><span class="bpm" id="bpmText">-</span></div>
   <div class="row">
     <button id="bpmMinus" disabled aria-label="Decrease BPM by 0.5">−0.5</button>
     <input type="range" id="rate" min="60" max="140" step="0.1" value="100" disabled aria-label="Tempo (BPM)">
     <button id="bpmPlus" disabled aria-label="Increase BPM by 0.5">+0.5</button>
   </div>
   <div class="row" style="margin-top:8px">
-    <button id="rateReset" disabled>Reset tempo</button>
-    <button class="btn-r" id="rbtn" disabled aria-pressed="false" title="On: click to the left ear, everything else to the right">L</button>
+    <button id="rateReset" disabled style="width:100%">Reset tempo</button>
   </div>
-  <p class="help">With L on, the click plays in the left ear and everything else in the right ear.</p>
+  <div class="row" id="keyRow" style="margin-top:8px">
+    <button id="keyM" disabled style="flex:1 1 0" aria-label="Key down one semitone">−1</button>
+    <span class="bpm" id="keyText" style="flex:1.6 1 0;text-align:center">Key 0</span>
+    <button id="keyP" disabled style="flex:1 1 0" aria-label="Key up one semitone">+1</button>
+    <button id="keyReset" disabled style="flex:1.2 1 0">Reset key</button>
+  </div>
+  <div class="status" id="keyMsg" style="margin:6px 0 0"></div>
+  <p class="help">Key moves every part except Drums, the click and the Take, in semitones. The tempo does not change. It is applied a moment after you stop tapping and takes a few seconds. Stop playback first.</p>
 </div>
 
 <div class="tempo" id="freeBox">
@@ -156,12 +166,6 @@ select{width:100%;margin-top:8px}
   <div class="status" id="cpMsg"></div>
   <div id="cpList"></div>
   <p class="help">For a stretch where the click is off (a fill, a break). Go to a bar that is right and tap Source here; go to the first bar of the bad stretch and tap Paste at here; set how many bars; tap Copy and paste. The beat spacing of the copied bars replaces the stretch. The beats just before and after the stretch do not move. Bars follow the bar head and the 3/4 setting above. Saved per song. The audio and the mute ranges do not change. Stop playback first.</p>
-</div>
-
-<div class="tempo" id="chardBox">
-  <div class="top"><span>Click sound</span></div>
-  <button class="btn-r" id="cHard" disabled aria-pressed="false" style="width:100%;font-weight:700" title="Higher, brighter, sharper attack, shorter tail">Click Hard</button>
-  <p class="help">Click Hard: a harder click. Higher and brighter, with a sharper attack and a shorter tail, levelled out.</p>
 </div>
 
 <div class="tempo" id="recBox">
@@ -405,8 +409,8 @@ let playing=false,loaded=false,durSec=0,posSample=0,loadToken=0;
 
 // ---- 保存(音量・ミュート・ソロ・テンポ・R) ----
 const KEY=t=>"rehearsal-mixer-pwa:"+t;
-function defaultState(){const s={svol:1,tsel:null,fbpm:100,rate:1,r:false,start:0,cdelay:0,chard:false,cmutes:[],bcopy:[],tri:false,bhead:null,munit:"bar"};PARTS.forEach(p=>s[p.key]={vol:p.key==="click"?0.7:0.8,mute:false,solo:false});return s;}
-function loadState(t){const d=defaultState();try{const s=JSON.parse(localStorage.getItem(KEY(t))||"null");if(s){if(Number.isInteger(s.tsel)&&s.tsel>=1&&s.tsel<=10)d.tsel=s.tsel;if(typeof s.fbpm==="number")d.fbpm=Math.min(300,Math.max(30,Math.round(s.fbpm*10)/10));if(typeof s.svol==="number")d.svol=Math.min(1,Math.max(0,s.svol));if(typeof s.rate==="number")d.rate=Math.min(1.4,Math.max(0.6,s.rate));d.r=!!s.r;if(typeof s.start==="number"&&s.start>=0)d.start=s.start;if(typeof s.cdelay==="number"&&s.cdelay>=0)d.cdelay=Math.min(60000,Math.round(s.cdelay));d.chard=!!s.chard;d.tri=!!s.tri;if(typeof s.bhead==="number"&&s.bhead>=0)d.bhead=Math.floor(s.bhead);if(["bar","beat","free"].includes(s.munit))d.munit=s.munit;if(Array.isArray(s.cmutes))d.cmutes=s.cmutes.filter(r=>r&&isFinite(r.s)&&isFinite(r.e)&&r.s>=0).slice(0,50).map(r=>({s:+r.s,e:+r.e}));if(Array.isArray(s.bcopy))d.bcopy=s.bcopy.filter(o=>o&&Number.isInteger(o.s)&&Number.isInteger(o.d)&&Number.isInteger(o.n)&&Number.isInteger(o.b)&&o.s>=0&&o.d>=0&&o.n>=1&&o.n<=64&&(o.b===3||o.b===4)).slice(0,50).map(o=>({s:o.s,d:o.d,n:o.n,b:o.b}));PARTS.forEach(p=>{if(s[p.key])Object.assign(d[p.key],s[p.key]);});}}catch(e){}return d;}
+function defaultState(){const s={svol:1,tsel:null,fbpm:100,rate:1,r:false,start:0,cdelay:0,chard:false,cmutes:[],bcopy:[],key:0,tri:false,bhead:null,munit:"bar"};PARTS.forEach(p=>s[p.key]={vol:p.key==="click"?0.7:0.8,mute:false,solo:false});return s;}
+function loadState(t){const d=defaultState();try{const s=JSON.parse(localStorage.getItem(KEY(t))||"null");if(s){if(Number.isInteger(s.tsel)&&s.tsel>=1&&s.tsel<=10)d.tsel=s.tsel;if(typeof s.fbpm==="number")d.fbpm=Math.min(300,Math.max(30,Math.round(s.fbpm*10)/10));if(typeof s.svol==="number")d.svol=Math.min(1,Math.max(0,s.svol));if(typeof s.rate==="number")d.rate=Math.min(1.4,Math.max(0.6,s.rate));d.r=!!s.r;if(typeof s.start==="number"&&s.start>=0)d.start=s.start;if(typeof s.cdelay==="number"&&s.cdelay>=0)d.cdelay=Math.min(60000,Math.round(s.cdelay));d.chard=!!s.chard;d.tri=!!s.tri;if(typeof s.bhead==="number"&&s.bhead>=0)d.bhead=Math.floor(s.bhead);if(["bar","beat","free"].includes(s.munit))d.munit=s.munit;if(Array.isArray(s.cmutes))d.cmutes=s.cmutes.filter(r=>r&&isFinite(r.s)&&isFinite(r.e)&&r.s>=0).slice(0,50).map(r=>({s:+r.s,e:+r.e}));if(Number.isInteger(s.key)&&s.key>=-12&&s.key<=12)d.key=s.key;if(Array.isArray(s.bcopy))d.bcopy=s.bcopy.filter(o=>o&&Number.isInteger(o.s)&&Number.isInteger(o.d)&&Number.isInteger(o.n)&&Number.isInteger(o.b)&&o.s>=0&&o.d>=0&&o.n>=1&&o.n<=64&&(o.b===3||o.b===4)).slice(0,50).map(o=>({s:o.s,d:o.d,n:o.n,b:o.b}));PARTS.forEach(p=>{if(s[p.key])Object.assign(d[p.key],s[p.key]);});}}catch(e){}return d;}
 function saveState(){try{localStorage.setItem(KEY(cur),JSON.stringify(state));}catch(e){}}
 
 // ---- Song volume (per song, in state.svol) and master volume (all songs, own key). Live output only; the 2-mix export does not use them ----
@@ -528,12 +532,16 @@ function buildChannels(){
   const box=$("chs");box.innerHTML="";
   PARTS.filter(p=>cur!==FREE||p.key==="click"||p.key==="take").forEach(p=>{
     const st=state[p.key];const el=document.createElement("div");el.className="ch";
-    el.innerHTML=`<div class="row"><span class="name">${p.label}</span>
+    el.innerHTML=`<div class="row">${p.key==="click"?`<span class="name clhead"><button class="btn-r cl-hard${state.chard?" on":""}" aria-pressed="${!!state.chard}" title="Click sound: on = harder (higher, brighter, sharper attack, shorter tail)">Click</button><button class="btn-r cl-r${state.r?" on":""}" aria-pressed="${!!state.r}" title="L on: the click plays in the left ear, everything else in the right ear">L</button></span>`:`<span class="name">${p.label}</span>`}
       <input type="range" min="0" max="100" value="${Math.round(st.vol*100)}" aria-label="${p.label} volume">
       <span class="vol">${Math.round(st.vol*100)}</span>
       <button class="btn-ms m${st.mute?" on":""}" aria-label="Mute ${p.label}">M</button>
       <button class="btn-ms s${st.solo?" on":""}" aria-label="Solo ${p.label}">S</button></div>`;
     const sl=el.querySelector("input"),vol=el.querySelector(".vol"),bm=el.querySelector(".m"),bs=el.querySelector(".s");
+    if(p.key==="click"){
+      el.querySelector(".cl-hard").onclick=()=>{state.chard=!state.chard;updateHardUI();node&&node.port.postMessage({type:"chard",v:state.chard});saveState();};
+      el.querySelector(".cl-r").onclick=()=>{state.r=!state.r;updateTempoUI();node&&node.port.postMessage({type:"rmode",v:state.r});saveState();};
+    }
     sl.oninput=()=>{st.vol=sl.value/100;vol.textContent=sl.value;sendParams();saveState();};
     bm.onclick=()=>{st.mute=!st.mute;bm.classList.toggle("on",st.mute);sendParams();saveState();};
     bs.onclick=()=>{st.solo=!st.solo;bs.classList.toggle("on",st.solo);sendParams();saveState();};
@@ -546,7 +554,7 @@ function updateTempoUI(){
     const r=$("rate"); r.min=(meta.bpm*0.6).toFixed(1); r.max=(meta.bpm*1.4).toFixed(1); r.value=(meta.bpm*state.rate).toFixed(1);
     $("bpmText").textContent=`${(meta.bpm*state.rate).toFixed(1)} BPM (original ${meta.bpm.toFixed(1)}, ${pct}%)`;
   } else $("bpmText").textContent="-";
-  $("rbtn").classList.toggle("on",state.r); $("rbtn").setAttribute("aria-pressed",state.r);
+  document.querySelectorAll("#chs .cl-r").forEach(b=>{b.classList.toggle("on",state.r);b.setAttribute("aria-pressed",state.r);});
 }
 function setBpm(bpm){
   if(!meta||!meta.bpm) return;
@@ -571,7 +579,7 @@ function setStartBeat(i){
 }
 function setStart(sec){ setStartBeat(nearestBeat(sec)); }
 // ---- Click Hard: one switch for a harder click (higher, brighter, sharper attack, shorter tail) ----
-function updateHardUI(){ const on=!!(state&&state.chard); $("cHard").classList.toggle("on",on); $("cHard").setAttribute("aria-pressed",on); }
+function updateHardUI(){ const on=!!(state&&state.chard); document.querySelectorAll("#chs .cl-hard").forEach(b=>{b.classList.toggle("on",on);b.setAttribute("aria-pressed",on);}); }
 // ---- Click mute ranges: clicks whose time falls inside a range are not played. Beat times and the other parts are untouched ----
 function mutesMsg(st,sr){ const a=st.cmutes, f=new Float64Array(a.length*2); a.forEach((r,i)=>{f[2*i]=r.s*sr;f[2*i+1]=r.e*sr;}); return {type:"cmutes",v:f}; }
 function sendMutes(){ if(node&&state) node.port.postMessage(mutesMsg(state,ctx.sampleRate)); }
@@ -680,7 +688,7 @@ function updateTime(){
   const sr=ctx?ctx.sampleRate:44100; const t=posSample/sr;
   if(!seeking){$("tcur").textContent=fmtCur(t); if(durSec)$("seek").value=Math.round(t/durSec*1000);}
 }
-function setEnabled(on){["play","stop","seek","rate","rateReset","rbtn","bpmMinus","bpmPlus","export","startM4","startM1","startP1","startP4","startSet","startReset","cdelayIn","cDm100","cDm10","cDm1","cDp1","cDp10","cDp100","cReset","cHard","mAdd","mUBar","mUBeat","mUFree","mTri","mHead","mHeadReset","recBtn","recRefresh","recIn","recCh","recPre","preM4","preM1","preP1","preP4","monBtn","peakReset","fbM5","fbM1","fbIn","fbP1","fbP5","cpSrc","cpDst","cpN","cpGo"].forEach(id=>$(id).disabled=!on);}
+function setEnabled(on){["play","stop","seek","rate","rateReset","bpmMinus","bpmPlus","export","startM4","startM1","startP1","startP4","startSet","startReset","cdelayIn","cDm100","cDm10","cDm1","cDp1","cDp10","cDp100","cReset","mAdd","mUBar","mUBeat","mUFree","mTri","mHead","mHeadReset","recBtn","recRefresh","recIn","recCh","recPre","preM4","preM1","preP1","preP4","monBtn","peakReset","fbM5","fbM1","fbIn","fbP1","fbP5","keyM","keyP","keyReset","cpSrc","cpDst","cpN","cpGo"].forEach(id=>$(id).disabled=!on);}
 
 $("rate").oninput=()=>{ if(!meta) return; state.rate=Math.min(1.4,Math.max(0.6,parseFloat($("rate").value)/meta.bpm)); $("bpmText").textContent=`${(meta.bpm*state.rate).toFixed(1)} BPM (original ${meta.bpm.toFixed(1)}, ${Math.round(state.rate*100)}%)`; node&&node.port.postMessage({type:"rate",v:state.rate}); };
 $("rate").onchange=saveState;
@@ -700,9 +708,7 @@ $("cDp1").onclick=()=>setCdelay(state.cdelay+1);
 $("cDp10").onclick=()=>setCdelay(state.cdelay+10);
 $("cDp100").onclick=()=>setCdelay(state.cdelay+100);
 $("cReset").onclick=()=>setCdelay(0);
-$("cHard").onclick=()=>{state.chard=!state.chard;updateHardUI();node&&node.port.postMessage({type:"chard",v:state.chard});saveState();};
 $("cdelayIn").onchange=()=>setCdelay(parseFloat($("cdelayIn").value));
-$("rbtn").onclick=()=>{state.r=!state.r;updateTempoUI();node&&node.port.postMessage({type:"rmode",v:state.r});saveState();};
 
 // ---- Beat detection from the drums stem: the Mac script's method (process_song.py), ported ----
 // drum onset strength (log-mel spectral flux) -> tempo by autocorrelation (90-180 BPM) -> DP beat tracking (as librosa.beat.beat_track, tightness 100)
@@ -804,11 +810,78 @@ async function autoMeta(title,buf){
   return m;
 }
 
+// ---- Key change (pitch shift without changing the tempo): WSOLA time-stretch by P, then resample by 1/P ----
+// P = 2^(semis/12). The result has the same length and tempo as the input; the pitch is shifted by `semis` semitones.
+async function pitchShiftMono(x,semis,report){
+  const tick=()=>new Promise(r=>setTimeout(r,0));
+  if(!semis) return x;
+  const P=Math.pow(2,semis/12), N=x.length, W=2048, Hs=1024, Ha=Hs/P, TOL=512, STEP=2, CS=8, L=W-Hs;
+  const hw=new Float32Array(W); for(let i=0;i<W;i++) hw[i]=0.5-0.5*Math.cos(2*Math.PI*i/W);
+  const outLen=Math.ceil(N*P)+2*W, y=new Float32Array(outLen);
+  const frames=Math.floor(N*P/Hs)+1;
+  let prev=0;                                  // input start of the segment copied last time
+  for(let i=0;i<W&&i<N;i++) y[i]+=x[i]*hw[i];  // the first frame is copied as it is
+  for(let m=1;m<frames;m++){
+    const target=Math.round(m*Ha), tmpl=prev+Hs;       // where the previous segment would continue naturally
+    let best=target, bv=-Infinity;
+    if(tmpl+L<N){
+      const lo=Math.max(0,target-TOL), hi=Math.min(N-W-1,target+TOL);
+      for(let c=lo;c<=hi;c+=STEP){
+        let s=0; for(let k=0;k<L;k+=CS) s+=x[c+k]*x[tmpl+k];
+        if(s>bv){ bv=s; best=c; }
+      }
+    }
+    if(best+W>N) break;
+    const o=m*Hs; for(let i=0;i<W;i++) y[o+i]+=x[best+i]*hw[i];
+    prev=best;
+    if(report&&m%1500===0){ report(m/frames); await tick(); }
+  }
+  // resample: read the stretched signal at P samples per output sample (cubic)
+  const out=new Float32Array(N);
+  const off=(W/2)*(P-1);   // frame m is centred at m*Hs+W/2 in the stretched signal but holds input around m*Ha+W/2: this keeps the timing equal to the input
+  for(let j=0;j<N;j++){
+    const p=Math.max(0,j*P-off), i=Math.floor(p), f=p-i; if(i+2>=outLen) break;
+    const a=y[i>0?i-1:0], b=y[i], c=y[i+1], d=y[i+2];
+    out[j]=b+0.5*f*(c-a+f*(2*a-5*b+4*c-d+f*(3*(b-c)+d-a)));
+  }
+  return out;
+}
+function monoOf(buf){ const c0=buf.getChannelData(0); if(buf.numberOfChannels<2) return c0.slice(); const c1=buf.getChannelData(1), x=new Float32Array(c0.length); for(let j=0;j<x.length;j++) x[j]=(c0[j]+c1[j])*0.5; return x; }
+function toInt16(x){ const q=new Int16Array(x.length); for(let j=0;j<x.length;j++) q[j]=Math.max(-32768,Math.min(32767,Math.round(x[j]*32767))); return q; }
+const KEY_PARTS=["bass","guitar","other","vocals"];   // not Drums, the click or the Take
+let keyBusy=false, keyWant=null, keyTimer=0;
+const keyStr=k=>(k>0?"+":"")+k;
+function updateKeyUI(){ if(!state) return; $("keyText").textContent="Key "+keyStr(keyWant==null?(state.key||0):keyWant); }
+async function applyKey(v){
+  if(!loaded||!state||cur===FREE||keyBusy||exporting) return; v=Math.max(-12,Math.min(12,Math.round(v))); if(v===(state.key||0)){ updateKeyUI(); return; }
+  const msg=$("keyMsg"); if(playing||rec){ msg.textContent="Stop playback first."; updateKeyUI(); return; }
+  keyBusy=true; const token=loadToken, s=songs.get(cur); state.key=v; saveState(); keyWant=null; updateKeyUI(); setEnabled(false); msg.textContent="";
+  try{
+    for(let i=0;i<KEY_PARTS.length;i++){
+      const k=KEY_PARTS[i], part=PARTS.find(p=>p.key===k), tag=`Shifting key ${keyStr(v)}… ${i+1}/${KEY_PARTS.length}: ${part.label}`;
+      $("status").textContent=tag;
+      const buf=await ctx.decodeAudioData(await s.files[k].arrayBuffer()); if(token!==loadToken) return;
+      let x=monoOf(buf); if(v) x=await pitchShiftMono(x,v,p=>{ $("status").textContent=tag+" "+Math.round(p*100)+"%"; }); if(token!==loadToken) return;
+      const q=toInt16(x); node.port.postMessage({type:"stem",i:part.idx,data:q},[q.buffer]);
+    }
+    node.port.postMessage({type:"done"}); sendParams(); $("status").textContent="Ready.";
+  }catch(e){ $("status").textContent="Key change failed: "+(e&&e.message||e); }
+  finally{ keyBusy=false; if(token===loadToken){ setEnabled(true); $("export").disabled=false; } }
+}
+function keyTap(d){
+  if(!loaded||!state||cur===FREE||keyBusy) return;
+  if(playing||rec){ $("keyMsg").textContent="Stop playback first."; return; }
+  $("keyMsg").textContent=""; keyWant=Math.max(-12,Math.min(12,(keyWant==null?(state.key||0):keyWant)+d)); updateKeyUI();
+  clearTimeout(keyTimer); keyTimer=setTimeout(()=>{ const v=keyWant; keyWant=null; applyKey(v); },800);
+}
+$("keyM").onclick=()=>keyTap(-1); $("keyP").onclick=()=>keyTap(1);
+$("keyReset").onclick=()=>{ clearTimeout(keyTimer); keyWant=null; applyKey(0); };
+
 // ---- 1曲ずつ読み込み(前の曲は捨てる) ----
 async function loadSong(title){
   const token=++loadToken, free=title===FREE; document.body.classList.toggle("free",free); setEnabled(false); loaded=false; playing=false; $("play").textContent="Play";
   cur=title; state=loadState(title); meta=null; songN=0; renderTakes(); renderMutes(); updateStartUI(); posSample=0; durSec=0; $("tcur").textContent=fmtCur(0); $("tdur").textContent="0:00"; $("seek").value=0;
-  buildChannels(); updateTempoUI(); updateVolUI(); applyOut();
+  buildChannels(); updateTempoUI(); updateVolUI(); applyOut(); clearTimeout(keyTimer); keyWant=null; updateKeyUI(); $("keyMsg").textContent="";
   const s=songs.get(title);
   try{
     await ensureEngine();
@@ -821,9 +894,9 @@ async function loadSong(title){
       const nbytes=ab?ab.byteLength:0; let buf; try{ buf=await ctx.decodeAudioData(ab); }catch(e){ throw new Error(`${PARTS.find(p=>p.key===k).label}: could not decode the audio (${nbytes} bytes)${e&&e.message?" - "+e.message:""}`); }
       if(token!==loadToken) return;
       if(!meta&&k==="drums"){ meta=await autoMeta(title,buf); if(token!==loadToken) return; updateTempoUI(); }
-      const ch0=buf.getChannelData(0), nch=buf.numberOfChannels, len=buf.length;
-      const q=new Int16Array(len);
-      for(let j=0;j<len;j++){let v=ch0[j]; if(nch>1)v=(v+buf.getChannelData(1)[j])*0.5; q[j]=Math.max(-32768,Math.min(32767,Math.round(v*32767)));}
+      let x=monoOf(buf), len=buf.length;
+      if(state.key&&k!=="drums"){ const lab=PARTS.find(p=>p.key===k).label; x=await pitchShiftMono(x,state.key,pr=>{ $("status").textContent=`Loading ${i+1}/${STEMKEYS.length}: ${lab} - shifting key ${keyStr(state.key)} ${Math.round(pr*100)}%`; }); if(token!==loadToken) return; }
+      const q=toInt16(x);
       node.port.postMessage({type:"stem",i:si,data:q},[q.buffer]); N=Math.max(N,len);
     }
     if(free){ N=Math.round(FREE_SEC*sr); node.port.postMessage({type:"len",n:N}); }
@@ -855,9 +928,8 @@ async function exportMp3(){
     for(let i=0;i<STEMKEYS.length;i++){
       const k=STEMKEYS[i], si=PARTS.find(p=>p.key===k).idx; out.textContent=`Rendering… loading ${i+1}/${STEMKEYS.length}`;
       const buf=await oc.decodeAudioData(await s.files[k].arrayBuffer());
-      const ch0=buf.getChannelData(0), nch=buf.numberOfChannels, len=buf.length, q=new Int16Array(len);
-      for(let j=0;j<len;j++){let v=ch0[j]; if(nch>1)v=(v+buf.getChannelData(1)[j])*0.5; q[j]=Math.max(-32768,Math.min(32767,Math.round(v*32767)));}
-      on.port.postMessage({type:"stem",i:si,data:q},[q.buffer]);
+      let x=monoOf(buf); if(st0.key&&k!=="drums"){ out.textContent=`Rendering… shifting key ${keyStr(st0.key)} ${i+1}/${STEMKEYS.length}`; x=await pitchShiftMono(x,st0.key); }
+      const q=toInt16(x); on.port.postMessage({type:"stem",i:si,data:q},[q.buffer]);
     }
     const times=Float64Array.from(m0.click_times_sec,t=>t*sr), acc=Uint8Array.from(m0.click_accent,()=>0);
     on.port.postMessage({type:"clicks",times,acc},[times.buffer,acc.buffer]);
@@ -877,7 +949,7 @@ async function exportMp3(){
     }
     const d=enc.flush(); if(d.length) parts.push(new Uint8Array(d));
     const blob=new Blob(parts,{type:"audio/mpeg"});
-    const name=`${title.replace(/_/g," ").replace(/[\\/:*?"<>|]/g,"")} 2mix ${(m0.bpm*st0.rate).toFixed(1)}BPM${st0.r?" R":""}.mp3`;
+    const name=`${title.replace(/_/g," ").replace(/[\\/:*?"<>|]/g,"")} 2mix ${(m0.bpm*st0.rate).toFixed(1)}BPM${st0.r?" R":""}${st0.key?" key"+keyStr(st0.key):""}.mp3`;
     const url=URL.createObjectURL(blob);
     out.innerHTML=""; const a=document.createElement("a"); a.href=url; a.download=name; a.textContent=`Save ${name} (${(blob.size/1048576).toFixed(1)} MB)`; a.style.cssText="display:block;margin:8px 0;font-weight:700;color:var(--accent)"; out.appendChild(a);
     const file=new File([blob],name,{type:"audio/mpeg"});
