@@ -69,7 +69,7 @@ select{width:100%;margin-top:8px}
 </style>
 </head>
 <body>
-<h1><span>Super Stand-in Mecha Jacky</span><span class="ver">Ver 30</span></h1>
+<h1><span>Super Stand-in Mecha Jacky</span><span class="ver">Ver 31</span></h1>
 <button class="pick" id="pick">Load audio files from this device</button>
 <button id="forget" hidden style="width:100%;margin-top:6px">Remove stored audio from this device</button>
 <input type="file" id="files" multiple accept=".m4a,.json,audio/*,application/json" hidden>
@@ -818,7 +818,8 @@ async function loadSong(title){
     for(let i=0;i<(free?0:STEMKEYS.length);i++){
       const k=STEMKEYS[i]; const si=PARTS.find(p=>p.key===k).idx; $("status").textContent=`Loading ${i+1}/${STEMKEYS.length}: ${PARTS.find(p=>p.key===k).label}`;
       const ab=await s.files[k].arrayBuffer(); if(token!==loadToken) return;
-      const buf=await ctx.decodeAudioData(ab); if(token!==loadToken) return;
+      const nbytes=ab?ab.byteLength:0; let buf; try{ buf=await ctx.decodeAudioData(ab); }catch(e){ throw new Error(`${PARTS.find(p=>p.key===k).label}: could not decode the audio (${nbytes} bytes)${e&&e.message?" - "+e.message:""}`); }
+      if(token!==loadToken) return;
       if(!meta&&k==="drums"){ meta=await autoMeta(title,buf); if(token!==loadToken) return; updateTempoUI(); }
       const ch0=buf.getChannelData(0), nch=buf.numberOfChannels, len=buf.length;
       const q=new Int16Array(len);
