@@ -63,14 +63,17 @@ select{width:100%;margin-top:8px}
 #mtrBar.hot{background:var(--solo)}
 #mtrBar.clip{background:var(--mute)}
 #mtrHold{position:absolute;top:0;bottom:0;left:0;width:3px;background:var(--text)}
+#freeBox{display:none}
+.free #freeBox{display:block}
+.free #tempo,.free #startBox,.free #cstartBox,.free #cmuteBox{display:none}
 </style>
 </head>
 <body>
-<h1><span>Super Stand-in Mecha Jacky</span><span class="ver">Ver 26</span></h1>
+<h1><span>Super Stand-in Mecha Jacky</span><span class="ver">Ver 27</span></h1>
 <button class="pick" id="pick">Load audio files from this device</button>
 <button id="forget" hidden style="width:100%;margin-top:6px">Remove stored audio from this device</button>
 <input type="file" id="files" multiple accept=".m4a,.json,audio/*,application/json" hidden>
-<select id="song" aria-label="Song" disabled><option>Load files to choose a song</option></select>
+<select id="song" aria-label="Song"><option value="" disabled selected>Choose a song…</option><option value="__free__">Free recording (no song)</option></select>
 <div class="status" id="status">Choose the song files (…__drums.m4a etc.) and …__meta.json from the Files app. You can select all songs at once.</div>
 
 <div class="tempo" id="tempo">
@@ -85,6 +88,16 @@ select{width:100%;margin-top:8px}
     <button class="btn-r" id="rbtn" disabled aria-pressed="false" title="On: click to the left ear, everything else to the right">L</button>
   </div>
   <p class="help">With L on, the click plays in the left ear and everything else in the right ear.</p>
+</div>
+
+<div class="tempo" id="freeBox">
+  <div class="top"><span>Free recording</span><span class="bpm" id="freeText">100 BPM click</span></div>
+  <div class="row">
+    <button id="fbM5" disabled style="flex:1 1 0">−5</button><button id="fbM1" disabled style="flex:1 1 0">−1</button>
+    <input type="number" id="fbIn" min="30" max="300" step="0.1" value="100" inputmode="decimal" disabled class="num" style="flex:1.6 1 0;text-align:center" aria-label="Click tempo in BPM">
+    <button id="fbP1" disabled style="flex:1 1 0">+1</button><button id="fbP5" disabled style="flex:1 1 0">+5</button>
+  </div>
+  <p class="help">No song: a click runs at this tempo (silence it with the Click M button). Takes can be up to 5 minutes. The pre-roll counts in before 0:00.</p>
 </div>
 
 <div class="tempo" id="startBox">
@@ -219,6 +232,7 @@ class MixerProc extends AudioWorkletProcessor{
       // 録音用: m.frame(出力のフレーム番号)まで、曲は止めたままクリックだけ出し(m.pre=その前のクリックのフレーム番号)、m.frame から v の位置を再生する
       case 'playAt': if(this.N){ this.relocate(Math.max(0,Math.min(this.N-1,m.v))); this.since=0; this.pre=m.pre; this.preI=0; this.startFrame=m.frame; this.wait=true; this.playing=true; } break;
       case 'unstem': this.stems[m.i]=null; if(m.i===3) this.off3=0; break;
+      case 'len': this.N=m.n; break;   // 曲なし(Free recording): 無音の長さだけ決める
       case 'pause': this.pos=this.currentPos(); this.playing=false; this.wait=false; this.resetStretch(); this.post(); break;
       case 'seek': this.relocate(Math.max(0,Math.min(this.N-1,m.v))); this.since=0; this.post(); break;
     }
@@ -366,6 +380,7 @@ const PARTS=[
   {key:"guitar",label:"Guitar",idx:2},{key:"other",label:"Other",idx:4},{key:"vocals",label:"Vocals",idx:5},
   {key:"take",label:"Take",idx:3}
 ];
+const FREE="__free__", FREE_SEC=300;   // Free recording (no song): a silent timeline of FREE_SEC seconds with a click at the chosen BPM
 const STEMKEYS=["drums","bass","guitar","other","vocals"]; // ピアノは使わない(エンジン側のスロット3は、録音のTake用)
 const $=id=>document.getElementById(id);
 let ctx=null,node=null,workletReady=false;
@@ -375,8 +390,8 @@ let playing=false,loaded=false,durSec=0,posSample=0,loadToken=0;
 
 // ---- 保存(音量・ミュート・ソロ・テンポ・R) ----
 const KEY=t=>"rehearsal-mixer-pwa:"+t;
-function defaultState(){const s={svol:1,tsel:null,rate:1,r:false,start:0,cdelay:0,chard:false,cmutes:[],tri:false,bhead:null,munit:"bar"};PARTS.forEach(p=>s[p.key]={vol:p.key==="click"?0.7:0.8,mute:false,solo:false});return s;}
-function loadState(t){const d=defaultState();try{const s=JSON.parse(localStorage.getItem(KEY(t))||"null");if(s){if(Number.isInteger(s.tsel)&&s.tsel>=1&&s.tsel<=10)d.tsel=s.tsel;if(typeof s.svol==="number")d.svol=Math.min(1,Math.max(0,s.svol));if(typeof s.rate==="number")d.rate=Math.min(1.4,Math.max(0.6,s.rate));d.r=!!s.r;if(typeof s.start==="number"&&s.start>=0)d.start=s.start;if(typeof s.cdelay==="number"&&s.cdelay>=0)d.cdelay=Math.min(60000,Math.round(s.cdelay));d.chard=!!s.chard;d.tri=!!s.tri;if(typeof s.bhead==="number"&&s.bhead>=0)d.bhead=Math.floor(s.bhead);if(["bar","beat","free"].includes(s.munit))d.munit=s.munit;if(Array.isArray(s.cmutes))d.cmutes=s.cmutes.filter(r=>r&&isFinite(r.s)&&isFinite(r.e)&&r.s>=0).slice(0,50).map(r=>({s:+r.s,e:+r.e}));PARTS.forEach(p=>{if(s[p.key])Object.assign(d[p.key],s[p.key]);});}}catch(e){}return d;}
+function defaultState(){const s={svol:1,tsel:null,fbpm:100,rate:1,r:false,start:0,cdelay:0,chard:false,cmutes:[],tri:false,bhead:null,munit:"bar"};PARTS.forEach(p=>s[p.key]={vol:p.key==="click"?0.7:0.8,mute:false,solo:false});return s;}
+function loadState(t){const d=defaultState();try{const s=JSON.parse(localStorage.getItem(KEY(t))||"null");if(s){if(Number.isInteger(s.tsel)&&s.tsel>=1&&s.tsel<=10)d.tsel=s.tsel;if(typeof s.fbpm==="number")d.fbpm=Math.min(300,Math.max(30,Math.round(s.fbpm*10)/10));if(typeof s.svol==="number")d.svol=Math.min(1,Math.max(0,s.svol));if(typeof s.rate==="number")d.rate=Math.min(1.4,Math.max(0.6,s.rate));d.r=!!s.r;if(typeof s.start==="number"&&s.start>=0)d.start=s.start;if(typeof s.cdelay==="number"&&s.cdelay>=0)d.cdelay=Math.min(60000,Math.round(s.cdelay));d.chard=!!s.chard;d.tri=!!s.tri;if(typeof s.bhead==="number"&&s.bhead>=0)d.bhead=Math.floor(s.bhead);if(["bar","beat","free"].includes(s.munit))d.munit=s.munit;if(Array.isArray(s.cmutes))d.cmutes=s.cmutes.filter(r=>r&&isFinite(r.s)&&isFinite(r.e)&&r.s>=0).slice(0,50).map(r=>({s:+r.s,e:+r.e}));PARTS.forEach(p=>{if(s[p.key])Object.assign(d[p.key],s[p.key]);});}}catch(e){}return d;}
 function saveState(){try{localStorage.setItem(KEY(cur),JSON.stringify(state));}catch(e){}}
 
 // ---- Song volume (per song, in state.svol) and master volume (all songs, own key). Live output only; the 2-mix export does not use them ----
@@ -422,8 +437,9 @@ function showSongs(list,note){
   const sel=$("song"); sel.innerHTML="";
   const names=[...songs.keys()].sort((a,b)=>a.localeCompare(b,"ja",{numeric:true}));
   const ph=document.createElement("option"); ph.value=""; ph.textContent=names.length?"Choose a song…":"No readable files"; ph.disabled=true; ph.selected=true; sel.appendChild(ph);
+  const fo=document.createElement("option"); fo.value=FREE; fo.textContent="Free recording (no song)"; sel.appendChild(fo);
   names.forEach(t=>{const s=songs.get(t); const ok=STEMKEYS.every(k=>s.files[k])&&s.meta; const o=document.createElement("option"); o.value=t; o.textContent=t.replace(/_/g," ")+(ok?"":" (files missing)"); o.disabled=!ok; sel.appendChild(o);});
-  sel.disabled=!names.length; $("forget").hidden=!names.length;
+  sel.disabled=false; $("forget").hidden=!names.length;
   $("status").textContent=names.length?`${note} ${names.length} song(s). Choose one; only that song is loaded.`+(ignored?` (${ignored} file(s) with unrecognized names ignored)`:""):"No files named like \"Song__drums.m4a\" were found.";
   return names.length;
 }
@@ -440,7 +456,7 @@ $("files").onchange=async e=>{
 };
 $("forget").onclick=async()=>{
   try{ await idbTx(await idb(),"readwrite",st=>st.clear()); }catch(e){}
-  songs=new Map(); $("song").innerHTML="<option>Load files to choose a song</option>"; $("song").disabled=true; $("forget").hidden=true;
+  songs=new Map(); $("song").innerHTML="<option value=\"\" disabled selected>Choose a song…</option><option value=\"__free__\">Free recording (no song)</option>"; $("song").disabled=false; $("forget").hidden=true;
   $("status").textContent="Stored audio removed from this device.";
 };
 (async()=>{ try{ const db=await idb(); const keys=await idbTx(db,"readonly",st=>st.getAllKeys()); if(keys&&keys.length) showSongs(keys.map(k=>new Stored(k)),"Restored"); }catch(e){} })();
@@ -495,7 +511,7 @@ function sendParams(){
 // ---- UI ----
 function buildChannels(){
   const box=$("chs");box.innerHTML="";
-  PARTS.forEach(p=>{
+  PARTS.filter(p=>cur!==FREE||p.key==="click"||p.key==="take").forEach(p=>{
     const st=state[p.key];const el=document.createElement("div");el.className="ch";
     el.innerHTML=`<div class="row"><span class="name">${p.label}</span>
       <input type="range" min="0" max="100" value="${Math.round(st.vol*100)}" aria-label="${p.label} volume">
@@ -604,7 +620,7 @@ function updateTime(){
   const sr=ctx?ctx.sampleRate:44100; const t=posSample/sr;
   if(!seeking){$("tcur").textContent=fmtCur(t); if(durSec)$("seek").value=Math.round(t/durSec*1000);}
 }
-function setEnabled(on){["play","stop","seek","rate","rateReset","rbtn","bpmMinus","bpmPlus","export","startM4","startM1","startP1","startP4","startSet","startReset","cdelayIn","cDm100","cDm10","cDm1","cDp1","cDp10","cDp100","cReset","cHard","mAdd","mUBar","mUBeat","mUFree","mTri","mHead","mHeadReset","recBtn","recRefresh","recIn","recCh","recPre","preM4","preM1","preP1","preP4","monBtn","peakReset"].forEach(id=>$(id).disabled=!on);}
+function setEnabled(on){["play","stop","seek","rate","rateReset","rbtn","bpmMinus","bpmPlus","export","startM4","startM1","startP1","startP4","startSet","startReset","cdelayIn","cDm100","cDm10","cDm1","cDp1","cDp10","cDp100","cReset","cHard","mAdd","mUBar","mUBeat","mUFree","mTri","mHead","mHeadReset","recBtn","recRefresh","recIn","recCh","recPre","preM4","preM1","preP1","preP4","monBtn","peakReset","fbM5","fbM1","fbIn","fbP1","fbP5"].forEach(id=>$(id).disabled=!on);}
 
 $("rate").oninput=()=>{ if(!meta) return; state.rate=Math.min(1.4,Math.max(0.6,parseFloat($("rate").value)/meta.bpm)); $("bpmText").textContent=`${(meta.bpm*state.rate).toFixed(1)} BPM (original ${meta.bpm.toFixed(1)}, ${Math.round(state.rate*100)}%)`; node&&node.port.postMessage({type:"rate",v:state.rate}); };
 $("rate").onchange=saveState;
@@ -630,16 +646,16 @@ $("rbtn").onclick=()=>{state.r=!state.r;updateTempoUI();node&&node.port.postMess
 
 // ---- 1曲ずつ読み込み(前の曲は捨てる) ----
 async function loadSong(title){
-  const token=++loadToken; setEnabled(false); loaded=false; playing=false; $("play").textContent="Play";
+  const token=++loadToken, free=title===FREE; document.body.classList.toggle("free",free); setEnabled(false); loaded=false; playing=false; $("play").textContent="Play";
   cur=title; state=loadState(title); meta=null; songN=0; renderTakes(); renderMutes(); updateStartUI(); posSample=0; durSec=0; $("tcur").textContent=fmtCur(0); $("tdur").textContent="0:00"; $("seek").value=0;
   buildChannels(); updateTempoUI(); updateVolUI(); applyOut();
   const s=songs.get(title);
   try{
     await ensureEngine();
     node.port.postMessage({type:"clear"});
-    meta=JSON.parse(await s.meta.text()); updateTempoUI();
+    meta=free?freeMeta(state.fbpm):JSON.parse(await s.meta.text()); updateTempoUI();
     const sr=ctx.sampleRate; let N=0;
-    for(let i=0;i<STEMKEYS.length;i++){
+    for(let i=0;i<(free?0:STEMKEYS.length);i++){
       const k=STEMKEYS[i]; const si=PARTS.find(p=>p.key===k).idx; $("status").textContent=`Loading ${i+1}/${STEMKEYS.length}: ${PARTS.find(p=>p.key===k).label}`;
       const ab=await s.files[k].arrayBuffer(); if(token!==loadToken) return;
       const buf=await ctx.decodeAudioData(ab); if(token!==loadToken) return;
@@ -648,11 +664,12 @@ async function loadSong(title){
       for(let j=0;j<len;j++){let v=ch0[j]; if(nch>1)v=(v+buf.getChannelData(1)[j])*0.5; q[j]=Math.max(-32768,Math.min(32767,Math.round(v*32767)));}
       node.port.postMessage({type:"stem",i:si,data:q},[q.buffer]); N=Math.max(N,len);
     }
+    if(free){ N=Math.round(FREE_SEC*sr); node.port.postMessage({type:"len",n:N}); }
     songN=N; if(state.tsel!=null){ const ok=await sendTake(title,state.tsel); if(token!==loadToken) return; if(!ok){ state.tsel=null; saveState(); } }
     const times=Float64Array.from(meta.click_times_sec,t=>t*sr); const acc=Uint8Array.from(meta.click_accent,()=>0);   // no accent: every click sounds the same (older metas flag the count)
     node.port.postMessage({type:"clicks",times,acc},[times.buffer,acc.buffer]);
     node.port.postMessage({type:"done"}); sendParams();
-    durSec=N/sr; $("tdur").textContent=fmt(durSec); loaded=true; setEnabled(true); renderTakes();
+    durSec=N/sr; $("tdur").textContent=fmt(durSec); loaded=true; setEnabled(true); $("export").disabled=free; if(free) updateFreeUI(); renderTakes();
     { const b=nearestBeat(state.start); if(b>=0) state.start=meta.click_times_sec[b]; }   // a start point saved earlier snaps to a beat
     updateStartUI(); updateCdelayUI(); updateHardUI(); renderMutes(); updateMuteCfgUI(); goToStart();
     $("status").textContent="Ready.";
@@ -849,6 +866,17 @@ function stopMon(){
 }
 $("monBtn").onclick=()=>{ if(mon) stopMon(); else startMon(); };
 $("peakReset").onclick=resetPeak;
+// ---- Free recording (no song): the click runs at the chosen BPM on a silent timeline ----
+function freeMeta(bpm){ const iv=60/bpm, n=Math.floor(FREE_SEC/iv)+1, t=new Array(n); for(let i=0;i<n;i++) t[i]=Math.round(i*iv*1e6)/1e6; return {bpm,click_times_sec:t,click_accent:t.map(()=>0)}; }
+function updateFreeUI(){ $("fbIn").value=state.fbpm; $("freeText").textContent=state.fbpm+" BPM click"; }
+function setFbpm(v){
+  if(cur!==FREE||!loaded||playing||rec||isNaN(v)) return updateFreeUI();
+  state.fbpm=Math.min(300,Math.max(30,Math.round(v*10)/10)); meta=freeMeta(state.fbpm);
+  const sr=ctx.sampleRate, times=Float64Array.from(meta.click_times_sec,t=>t*sr), acc=new Uint8Array(times.length);
+  node.port.postMessage({type:"clicks",times,acc},[times.buffer,acc.buffer]); updateFreeUI(); updateStartUI(); saveState(); goToStart();
+}
+$("fbIn").onchange=()=>setFbpm(parseFloat($("fbIn").value));
+$("fbM5").onclick=()=>setFbpm(state.fbpm-5); $("fbM1").onclick=()=>setFbpm(state.fbpm-1); $("fbP1").onclick=()=>setFbpm(state.fbpm+1); $("fbP5").onclick=()=>setFbpm(state.fbpm+5);
 // pre-roll: K click beats before the Start point, at the song's own click times. If the song has fewer than K beats before the Start point, the first interval is repeated backwards.
 // The song starts at startFrame (0.5 s plus the pre-roll from now)
 function prePlan(){
