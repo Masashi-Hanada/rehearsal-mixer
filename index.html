@@ -45,6 +45,13 @@ select{width:100%;margin-top:8px;-webkit-appearance:none;appearance:none;padding
 .ch,.tempo{padding:10px 12px;margin:8px 0}
 .row{display:flex;align-items:center;gap:8px}
 .ch .row{gap:6px}
+.ch .sl{flex:1;min-width:0}
+.ch .sl input[type=range]{display:block;width:100%}
+.mt{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;margin-top:1px;padding:0 3px}
+.mt i{height:6px;border-radius:2px;background:#1b1f25;box-shadow:inset 0 1px 0 #0a0c10}
+.mt i.on{background:var(--vfd);box-shadow:0 0 6px rgba(75,247,144,.75)}
+.mt i:nth-child(n+9).on{background:#ffb13a;box-shadow:0 0 6px rgba(255,177,58,.75)}
+.mt i:nth-child(n+11).on{background:#ff4d3d;box-shadow:0 0 6px rgba(255,77,61,.8)}
 .name{width:5.2em;font-weight:600}
 .ch input[type=range],.tempo input[type=range]{flex:1;min-width:0;height:36px}
 .btn-ms{position:relative;width:38px;height:44px;padding:9px 0 0;font-weight:700}
@@ -82,8 +89,8 @@ select{width:100%;margin-top:8px;-webkit-appearance:none;appearance:none;padding
 .mrow .mk{width:3.2em;color:var(--sub);font-size:14px}
 input[type=checkbox]{accent-color:var(--vfd)}
 input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;--v:0%;--p:0}
-input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(90deg,#1fbf67,var(--vfd)) left/calc(var(--v) + (0.5 - var(--p)) * 20px) 100% no-repeat,#010304;box-shadow:inset 0 1px 3px #000,0 1px 0 rgba(255,255,255,.08)}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:34px;margin-top:-13px;border-radius:4px;background:linear-gradient(#ff8a1f,#ff8a1f) center/2px 70% no-repeat,linear-gradient(90deg,#8d949e 0,#eef0f4 32%,#c4c9d1 50%,#eef0f4 68%,#8d949e 100%);border:1px solid #05070a;box-shadow:0 2px 6px rgba(0,0,0,.75),inset 0 0 0 1px rgba(255,255,255,.25)}
+input[type=range]::-webkit-slider-runnable-track{height:9px;border-radius:5px;background:linear-gradient(180deg,#8dffb9 0,#4bf790 38%,#1fbf67 100%) left/calc(var(--v) + (0.5 - var(--p)) * 26px) 100% no-repeat,#010304;box-shadow:inset 0 1px 3px #000,0 1px 0 rgba(255,255,255,.08)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:36px;margin-top:-14px;border-radius:6px;background:linear-gradient(90deg,transparent calc(50% - 3px),#5a2a06 calc(50% - 3px) calc(50% - 1.5px),#ff8a1f calc(50% - 1.5px) calc(50% + 1.5px),#5a2a06 calc(50% + 1.5px) calc(50% + 3px),transparent calc(50% + 3px)) center/100% 80% no-repeat,linear-gradient(180deg,#f4f6f9 0,#d6dae0 44%,#a7adb6 50%,#c4c9d0 62%,#8c939d 100%);border:1px solid #05070a;box-shadow:0 3px 6px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.9),inset 0 -2px 3px rgba(0,0,0,.35)}
 .win input[type=range]::-webkit-slider-runnable-track{background:#0a0502}
 #slList .cur{outline:2px solid var(--vfd);outline-offset:2px;border-radius:8px}
 #slList .vopen{border-color:#0b2a19;color:var(--vfd);text-shadow:0 0 8px rgba(75,247,144,.55)}
@@ -139,7 +146,7 @@ body[data-tab="mix"] #pane-mix,body[data-tab="click"] #pane-click,body[data-tab=
 </style>
 </head>
 <body>
-<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 45</span></span></h1>
+<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 46</span></span></h1>
 <select id="song" aria-label="Song"><option value="" disabled selected>Choose a song…</option><option value="__free__">Free recording (no song)</option></select>
 <div class="status" id="status">Choose the song files (…__drums.m4a etc.) from the Files app. …__meta.json is optional: without it the app finds the beats in the drums itself. You can select all songs at once.</div>
 <div class="tabs" role="tablist"><button role="tab" data-tab="mix" aria-selected="true">Mix</button><button role="tab" data-tab="click" aria-selected="false">Click</button><button role="tab" data-tab="rec" aria-selected="false">Rec</button><button role="tab" data-tab="songs" aria-selected="false">Songs</button><button role="tab" data-tab="tool" aria-selected="false">Tool</button></div>
@@ -339,7 +346,7 @@ class MixerProc extends AudioWorkletProcessor{
   constructor(){
     super();
     this.stems=[null,null,null,null,null,null,null,null]; this.N=0; this.mixD=null;
-    this.gain=new Float32Array(8).fill(0.8); this.cur=new Float32Array(8);
+    this.gain=new Float32Array(8).fill(0.8); this.cur=new Float32Array(8); this.pk=new Float32Array(8); this.lvT=0; this.lvOn=false;   // pk: peak of each part since the last report
     this.rmode=false; this.rate=1; this.direct=true; this.playing=false; this.pos=0;
     this.clicks=new Float64Array(0); this.cdelay=0; this.since=0; this.mutes=new Float64Array(0); this.hard=false; this.seed=1; this.acc=new Uint8Array(0); this.ci=0; this.wci=0;
     this.blips=[]; this.sched=[]; this.wait=false; this.startFrame=0; this.pre=new Float64Array(0); this.preI=0; this.off3=0;   // off3: Takeは曲の頭より前の部分も持つので、Takeだけ配列の添字を off3 ずらす
@@ -409,6 +416,7 @@ class MixerProc extends AudioWorkletProcessor{
   mixOut(L,R,i,l,r){
     this.since++;
     const cg=this.gain[6]; const c=this.renderBlips()*cg;
+    { const ac=c<0?-c:c; if(ac>this.pk[6]) this.pk[6]=ac; }
     if(this.rmode){ l+=c; } else { l+=c; r+=c; }
     l*=0.9; r*=0.9;
     L[i]=l>1?1:l<-1?-1:l; R[i]=r>1?1:r<-1?-1:r;
@@ -428,6 +436,7 @@ class MixerProc extends AudioWorkletProcessor{
         const st=this.stems[k]; if(!st) continue;
         this.cur[k]+=(this.gain[k]-this.cur[k])*0.002;
         const v=st[k===3?p+this.off3:p]*(1/32768)*this.cur[k];
+        const av=v<0?-v:v; if(av>this.pk[k]) this.pk[k]=av;
         if(this.rmode) r+=v; else { l+=v; r+=v; }
       }
       while(this.ci<this.clicks.length && this.clicks[this.ci]<=p){ this.startBlip(this.acc[this.ci],this.clicks[this.ci]); this.ci++; }
@@ -460,6 +469,7 @@ class MixerProc extends AudioWorkletProcessor{
     for(let k=0;k<8;k++){
       const st=this.stems[k], g=this.gain[k]/32768; if(!st||g===0) continue;
       const so=s+(k===3?this.off3:0);
+      { let mx=0; for(let j=0;j<HS;j++){ const a=st[so+j], b=a<0?-a:a; if(b>mx) mx=b; } mx*=g; if(mx>this.pk[k]) this.pk[k]=mx; }
       if(this.rmode){ for(let j=0;j<G;j++) gr[j]+=st[so+j]*g; }
       else { for(let j=0;j<G;j++){const v=st[so+j]*g; gl[j]+=v; gr[j]+=v;} }
     }
@@ -495,7 +505,7 @@ class MixerProc extends AudioWorkletProcessor{
   }
   process(inputs,outputs){
     const out=outputs[0], L=out[0], R=out[1], n=L.length;
-    if(!this.playing||!this.N){ L.fill(0); R.fill(0); return true; }
+    if(!this.playing||!this.N){ L.fill(0); R.fill(0); if(this.lvOn){ this.lvOn=false; this.lvT=0; this.pk.fill(0); this.port.postMessage({type:'lv',v:new Float32Array(8)}); } return true; }
     let o=0;
     if(this.wait){   // 開始待ち: 曲は動かさず、クリックだけ出す
       const wn=Math.max(0,Math.min(n,this.startFrame-currentFrame));
@@ -513,6 +523,7 @@ class MixerProc extends AudioWorkletProcessor{
       if(this.direct) this.procDirect(L2,R2,m); else this.procStretch(L2,R2,m);
     }
     this.cnt+=n; if(this.cnt>=2048){ this.cnt=0; this.post(); }
+    this.lvT+=n; if(this.lvT>=2400){ this.lvT=0; this.lvOn=true; this.port.postMessage({type:'lv',v:Float32Array.from(this.pk)}); this.pk.fill(0); }
     return true;
   }
 }
@@ -622,6 +633,17 @@ $("forget").onclick=async()=>{
 };
 (async()=>{ try{ const db=await idb(); const keys=await idbTx(db,"readonly",st=>st.getAllKeys()); if(keys&&keys.length) showSongs(keys.map(k=>new Stored(k)),"restored"); }catch(e){} })();
 $("song").onchange=e=>{ if(listRun) listEnd(); loadSong(e.target.value); };
+// ---- Level meters under the faders: 12 segments per part, lit from the peak level after the fader (and mute / solo) ----
+const LV_DB=[-48,-42,-36,-30,-24,-18,-14,-10,-6,-3,-1,0];
+let lvEls={}; const lvShow=new Float32Array(8).fill(-99);
+function lvFeed(v){
+  let any=false; for(let k=0;k<8;k++) if(v[k]>0){ any=true; break; }
+  for(let k=0;k<8;k++){
+    const db=v[k]>0?20*Math.log10(v[k]):-99; lvShow[k]=any?Math.max(db,lvShow[k]-3):-99;
+    const els=lvEls[k]; if(!els) continue; let n=0; while(n<12&&lvShow[k]>=LV_DB[n]) n++;
+    els.forEach((e,i)=>e.classList.toggle("on",i<n));
+  }
+}
 // ---- Tool tab: tuner. Measures the pitch of the chosen input (YIN method) and shows the note and the cents. It stops when the tab is left or playback / recording starts ----
 const TNKEY="rehearsal-mixer-pwa-tuner";
 let tn=null,tnTimer=0,tnHist=[],tnSeen=0,tnBusy=false,tnRef=440;
@@ -730,6 +752,7 @@ async function ensureEngine(){
     node.port.onmessage=e=>{
       const m=e.data;
       if(m.type==="pos"){posSample=m.pos;updateTime();}
+      if(m.type==="lv") lvFeed(m.v);
       if(m.type==="ended"){playing=false;$("play").textContent=tr("Play");goToStart();if(listRun) listAdvance(); else if(rec)setTimeout(stopRec,400);}
     };
     workletReady=true;
@@ -754,14 +777,15 @@ function sendParams(){
 
 // ---- UI ----
 function buildChannels(){
-  const box=$("chs");box.innerHTML="";
+  const box=$("chs");box.innerHTML=""; lvEls={};
   PARTS.filter(p=>cur===FREE?(p.key==="click"||p.key==="take"):((p.key!=="piano"&&p.key!=="other")||!!(songs.get(cur)&&songs.get(cur).files[p.key]))).forEach(p=>{
     const st=state[p.key];const el=document.createElement("div");el.className="ch";
     el.innerHTML=`<div class="row">${p.key==="click"?`<span class="name clhead"><button class="btn-r cl-hard${state.chard?" on":""}" aria-pressed="${!!state.chard}" title="${tr("Click sound: on = harder (higher, brighter, sharper attack, shorter tail)")}">${tr("Click")}</button><button class="btn-r cl-r${state.r?" on":""}" aria-pressed="${!!state.r}" title="${tr("L on: the click plays in the left ear, everything else in the right ear")}">L</button></span>`:`<span class="name">${tr(p.label)}</span>`}
-      <input type="range" min="0" max="100" value="${Math.round(st.vol*100)}" aria-label="${tr("{0} volume",tr(p.label))}">
+      <div class="sl"><input type="range" min="0" max="100" value="${Math.round(st.vol*100)}" aria-label="${tr("{0} volume",tr(p.label))}"><div class="mt">${"<i></i>".repeat(12)}</div></div>
       <span class="vol">${Math.round(st.vol*100)}</span>
       <button class="btn-ms m${st.mute?" on":""}" aria-label="${tr("Mute {0}",tr(p.label))}">M</button>
       <button class="btn-ms s${st.solo?" on":""}" aria-label="${tr("Solo {0}",tr(p.label))}">S</button></div>`;
+    lvEls[p.idx]=[...el.querySelectorAll(".mt i")];
     const sl=el.querySelector("input"),vol=el.querySelector(".vol"),bm=el.querySelector(".m"),bs=el.querySelector(".s");
     if(p.key==="click"){
       el.querySelector(".cl-hard").onclick=()=>{state.chard=!state.chard;updateHardUI();node&&node.port.postMessage({type:"chard",v:state.chard});saveState();};
