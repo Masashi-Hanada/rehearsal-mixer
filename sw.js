@@ -1,5 +1,5 @@
 // アプリ本体だけをキャッシュする。音源はキャッシュしない(端末のファイルから読み込む)。
-const CACHE = "rehearsal-mixer-v48";
+const CACHE = "rehearsal-mixer-v49";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./lame.min.js", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./apple-touch-icon.png"];
 // GitHub Pagesは「10分間は取り直さなくてよい」と返す。その古い控えを使わないよう、サーバーに毎回確かめる(変わっていなければ中身は送られない)。
 const fresh = url => fetch(url, { cache: "no-cache" });
