@@ -183,7 +183,7 @@ body[data-tab="mix"] #pane-mix,body[data-tab="click"] #pane-click,body[data-tab=
 </head>
 <body>
 <header id="top">
-<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 62</span></span></h1>
+<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 63</span></span></h1>
 <div class="srow"><select id="song" aria-label="Song"><option value="" disabled selected>Choose a song…</option><option value="__free__">Free recording (no song)</option></select><button class="pick blink" id="pick">Load audio</button></div>
 <div class="tabs" role="tablist"><button role="tab" data-tab="mix" aria-selected="true">Mix</button><button role="tab" data-tab="click" aria-selected="false">Click</button><button role="tab" data-tab="rec" aria-selected="false">Rec</button><button role="tab" data-tab="songs" aria-selected="false">Songs</button><button role="tab" data-tab="tool" aria-selected="false">Tool</button></div>
 </header>
@@ -609,7 +609,7 @@ class MixerProc extends AudioWorkletProcessor{
         if(t3&&g3!==0){ const q=(this.pos-(this.startFrame-currentFrame-i)+this.off3)|0; if(q>=0&&q<t3.length){ const v=t3[q]*g3; if(this.rmode) r=v; else { l=v; r=v; } } }
         this.mixOut(L,R,i,l,r);
       }
-      o=wn; if(wn<n){ this.wait=false; this.since=0; }
+      o=wn; if(wn<n){ this.wait=false; this.since=this.pre.length?this.cdelay:0; }   // after a count-in the click goes on (the Click offset is for a start without one)
     }
     if(o<n){
       const L2=o?L.subarray(o):L, R2=o?R.subarray(o):R, m=n-o;
