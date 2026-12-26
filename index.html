@@ -178,7 +178,7 @@ body[data-tab="mix"] #pane-mix,body[data-tab="click"] #pane-click,body[data-tab=
 </head>
 <body>
 <header id="top">
-<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 55</span></span></h1>
+<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 56</span></span></h1>
 <div class="srow"><select id="song" aria-label="Song"><option value="" disabled selected>Choose a song…</option><option value="__free__">Free recording (no song)</option></select><button class="pick blink" id="pick">Load audio</button></div>
 <div class="tabs" role="tablist"><button role="tab" data-tab="mix" aria-selected="true">Mix</button><button role="tab" data-tab="click" aria-selected="false">Click</button><button role="tab" data-tab="rec" aria-selected="false">Rec</button><button role="tab" data-tab="songs" aria-selected="false">Songs</button><button role="tab" data-tab="tool" aria-selected="false">Tool</button></div>
 </header>
@@ -333,7 +333,7 @@ body[data-tab="mix"] #pane-mix,body[data-tab="click"] #pane-click,body[data-tab=
 
 <div class="pane" id="pane-songs" role="tabpanel">
 <button id="forget" hidden style="width:100%;margin-top:6px">Remove stored audio from this device</button>
-<input type="file" id="files" multiple accept=".m4a,.json,audio/*,application/json" hidden>
+<input type="file" id="files" multiple hidden>
 <div class="tempo" id="slBox">
   <div class="top"><span>Setlist</span><label style="display:flex;align-items:center;gap:6px;font-size:14px;white-space:nowrap"><input type="checkbox" id="slChain" style="width:20px;height:20px"><span>Chain play</span></label></div>
   <div id="slList"></div>
