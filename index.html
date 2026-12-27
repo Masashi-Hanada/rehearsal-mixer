@@ -188,7 +188,7 @@ body[data-tab="mix"] #pane-mix,body[data-tab="click"] #pane-click,body[data-tab=
 </head>
 <body>
 <header id="top">
-<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 72</span></span></h1>
+<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 73</span></span></h1>
 <div class="srow"><select id="song" aria-label="Song"><option value="" disabled selected>Choose a song…</option><option value="__free__">Free recording (no song)</option></select><button class="pick blink" id="pick">Load audio</button></div>
 <div class="tabs" role="tablist"><button role="tab" data-tab="mix" aria-selected="true">Mix</button><button role="tab" data-tab="click" aria-selected="false">Click</button><button role="tab" data-tab="rec" aria-selected="false">Rec</button><button role="tab" data-tab="songs" aria-selected="false">Songs</button><button role="tab" data-tab="tool" aria-selected="false">Tool</button></div>
 </header>
@@ -1417,28 +1417,36 @@ function beatTrack(env,hs,bpm0,tight){
   return bt.slice(a,b+1);
 }
 // The beat tracker sometimes runs half a beat off the beat for a stretch, and its period is only as fine as the frames. So the beats are laid on the steady tempo of the whole song:
-// the phase is followed beat by beat (a beat within a quarter beat of it is kept as it is, one half a beat away is dropped and its place is taken by the grid), and the two ends
-// continue at the period of their last beats. Returns null when the song does not keep a steady tempo (most beats off the grid), then the tracker's own beats are used.
+// the phase of the beats against that grid is followed two ways, one beat by beat (a beat within a quarter beat of it is kept, one further off is dropped) and one by the median of the beats
+// around (a run of slipped beats shorter than half the window cannot pull it); where they disagree the one nearer the grid of the whole song is taken. A beat within a quarter beat of that
+// phase is kept as it is, the others are replaced by the grid; the two ends continue at the period of their last beats. Returns null when most beats are off the grid (no steady tempo).
 function regridBeats(bb,dur){
   const n=bb.length; if(n<24) return null;
-  const G=fitGridOf(bb); if(!G) return null; const T=G.T, p0=G.p0, tol=0.25*T, wrap=x=>x-T*Math.round(x/T);
-  let phi=0, buf=[]; const acc=new Uint8Array(n), phiAt=new Float64Array(n), A=[];
-  for(let i=0;i<n;i++){
-    const d=wrap(bb[i]-p0-phi);
-    if(Math.abs(d)<=tol){ acc[i]=1; phi+=A.length?0.3*d:d; A.push(i); buf=[]; }
-    else{   // off the phase: a run of 64 beats that agree with each other is a real change of phase, a shorter run is a slip
-      buf.push({i,d});
-      if(buf.length>=64){ const v=buf.map(q=>q.d).sort((a,b)=>a-b); if(v[v.length-1]-v[0]<0.2*T){ phi+=v[v.length>>1]; for(const q of buf){ acc[q.i]=1; A.push(q.i); } buf=[]; } else buf.shift(); }
+  const G=fitGridOf(bb); if(!G) return null; const T=G.T, p0=G.p0, tol=0.25*T, wrap=x=>x-T*Math.round(x/T), o=bb.map(t=>wrap(t-p0));
+  const pc=new Float64Array(n);   // beat by beat
+  { let phi=0, first=true, buf=[];
+    for(let i=0;i<n;i++){
+      const d=wrap(o[i]-phi);
+      if(Math.abs(d)<=tol){ phi+=first?d:0.3*d; first=false; buf=[]; }
+      else{   // off the phase: a run of 64 beats that agree with each other is a real change of phase, a shorter run is a slip
+        buf.push(d);
+        if(buf.length>=64){ const v=buf.slice().sort((p,q)=>p-q); if(v[v.length-1]-v[0]<0.2*T){ phi+=v[v.length>>1]; buf=[]; } else buf.shift(); }
+      }
+      pc[i]=phi;
     }
-    phiAt[i]=phi;
   }
-  A.sort((a,b)=>a-b); if(A.length<n*0.6||A.length<20) return null;
-  for(let i=0;i<A[0];i++) phiAt[i]=phiAt[A[0]];
-  const lb=(x)=>{ let lo=0,hi=n; while(lo<hi){ const m=(lo+hi)>>1; if(bb[m]<x) lo=m+1; else hi=m; } return lo; };
+  const pm=new Float64Array(n);   // median of the 129 beats around
+  { let c=0;
+    for(let i=0;i<n;i++){ const v=[]; for(let j=Math.max(0,i-64);j<=Math.min(n-1,i+64);j++) v.push(c+wrap(o[j]-c)); v.sort((p,q)=>p-q); c=v[v.length>>1]; pm[i]=c; }
+  }
+  const phiAt=new Float64Array(n), acc=new Uint8Array(n), A=[];
+  for(let i=0;i<n;i++){ phiAt[i]=Math.abs(pc[i])<=Math.abs(pm[i])?pc[i]:pm[i]; if(Math.abs(wrap(o[i]-phiAt[i]))<=tol){ acc[i]=1; A.push(i); } }
+  if(A.length<n*0.6||A.length<20) return null;
+  const lb=x=>{ let lo=0,hi=n; while(lo<hi){ const m=(lo+hi)>>1; if(bb[m]<x) lo=m+1; else hi=m; } return lo; };
   const near=x=>{ const j=Math.min(n-1,lb(x)); return j>0&&Math.abs(bb[j-1]-x)<Math.abs(bb[j]-x)?j-1:j; };
-  const localT=idx=>{ const t0=bb[idx[0]], xs=idx.map(i=>Math.round((bb[i]-t0)/T)), ys=idx.map(i=>bb[i]), m=idx.length, mx=xs.reduce((a,b)=>a+b,0)/m, my=ys.reduce((a,b)=>a+b,0)/m; let sxy=0,sxx=0; for(let i=0;i<m;i++){ sxy+=(xs[i]-mx)*(ys[i]-my); sxx+=(xs[i]-mx)**2; } const Tl=sxx>0?sxy/sxx:T; return Math.abs(Tl-T)<=0.05*T?Tl:T; };
+  const localT=idx=>{ const t0=bb[idx[0]], xs=idx.map(i=>Math.round((bb[i]-t0)/T)), ys=idx.map(i=>bb[i]), m=idx.length, mx=xs.reduce((p,q)=>p+q,0)/m, my=ys.reduce((p,q)=>p+q,0)/m; let sxy=0,sxx=0; for(let i=0;i<m;i++){ sxy+=(xs[i]-mx)*(ys[i]-my); sxx+=(xs[i]-mx)**2; } const Tl=sxx>0?sxy/sxx:T; return Math.abs(Tl-T)<=0.05*T?Tl:T; };
   const tHead=bb[A[0]], tTail=bb[A[A.length-1]], Th=localT(A.slice(0,16)), Tt=localT(A.slice(-16));
-  const core=[]; for(let k=Math.floor((tHead-p0)/T);p0+k*T<=tTail+T;k++){ const e=p0+k*T+phiAt[near(p0+k*T)], j=near(e); if(e<tHead-0.5*T||e>tTail+0.5*T) continue; const t=acc[j]&&Math.abs(bb[j]-e)<=tol?bb[j]:e; if(t>=tHead-1e-9&&t<=tTail+1e-9) core.push(t); }
+  const core=[]; for(let k=Math.floor((tHead-p0)/T);p0+k*T<=tTail+T;k++){ const g=p0+k*T, e=g+phiAt[near(g)], j=near(e); if(e<tHead-0.5*T||e>tTail+0.5*T) continue; const t=acc[j]&&Math.abs(bb[j]-e)<=tol?bb[j]:e; if(t>=tHead-1e-9&&t<=tTail+1e-9) core.push(t); }
   const front=[]; for(let t=tHead-Th;t>=-1e-9;t-=Th) front.push(t);
   const back=[]; for(let t=tTail+Tt;t<dur;t+=Tt) back.push(t);
   return front.reverse().concat(core,back);
