@@ -193,7 +193,7 @@ body[data-tab="mix"] #pane-mix,body[data-tab="click"] #pane-click,body[data-tab=
 </head>
 <body>
 <header id="top">
-<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 76</span></span></h1>
+<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 77</span></span></h1>
 <div class="srow"><select id="song" aria-label="Song"><option value="" disabled selected>Choose a song…</option><option value="__free__">Free recording (no song)</option></select><button class="pick blink" id="pick">Load audio</button></div>
 <div class="tabs" role="tablist"><button role="tab" data-tab="mix" aria-selected="true">Mix</button><button role="tab" data-tab="click" aria-selected="false">Click</button><button role="tab" data-tab="rec" aria-selected="false">Rec</button><button role="tab" data-tab="songs" aria-selected="false">Songs</button><button role="tab" data-tab="tool" aria-selected="false">Tool</button></div>
 </header>
@@ -549,7 +549,7 @@ class MixerProc extends AudioWorkletProcessor{
         this.cur[8]+=(this.gain[8]-this.cur[8])*0.002; this.kc+=(this.cancel-this.kc)*0.002;
         const m0=this.mM[p], mm=m0+(this.mB[p]-m0)*this.kc, k8=(1/32768)*this.cur[8], vl=(mm+this.mS[p])*k8, vr=(mm-this.mS[p])*k8, al=vl<0?-vl:vl, ar=vr<0?-vr:vr, a8=al>ar?al:ar;
         if(a8>this.pk[8]) this.pk[8]=a8;
-        if(this.rmode) r+=mm*k8; else { l+=vl; r+=vr; }
+        if(this.rmode) r+=(mm+this.mS[p]*this.kc)*k8; else { l+=vl; r+=vr; }   // as in the stretched path below: with the vocal canceller on, the side goes to the right ear too
       }
       while(this.ci<this.clicks.length && this.clicks[this.ci]<=p){ this.startBlip(this.acc[this.ci],this.clicks[this.ci]); this.ci++; }
       this.mixOut(L,R,i,l,r);
@@ -589,7 +589,7 @@ class MixerProc extends AudioWorkletProcessor{
       const g8=this.gain[8]/32768, kc=(this.kc+=(this.cancel-this.kc)*0.5), M=this.mM, S=this.mS, B=this.mB; let mx=0;
       for(let j=0;j<G;j++){
         const m0=M[s+j], mm=m0+(B[s+j]-m0)*kc, vl=(mm+S[s+j])*g8, vr=(mm-S[s+j])*g8;
-        if(this.rmode) gr[j]+=mm*g8; else { gl[j]+=vl; gr[j]+=vr; }
+        if(this.rmode) gr[j]+=(mm+S[s+j]*kc)*g8; else { gl[j]+=vl; gr[j]+=vr; }   // click on L: the right ear is the mono centre; with the vocal canceller on it also gets the side (the left channel after the cancel), or nothing but the bass would be left
         if(j<HS){ const al=vl<0?-vl:vl, ar=vr<0?-vr:vr, c=al>ar?al:ar; if(c>mx) mx=c; }
       }
       if(mx>this.pk[8]) this.pk[8]=mx;
