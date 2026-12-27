@@ -122,6 +122,11 @@ input[type=checkbox]{accent-color:var(--vfd)}
 input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;--v:0%;--p:0}
 input[type=range]::-webkit-slider-runnable-track{height:9px;border-radius:5px;background:linear-gradient(180deg,#8dffb9 0,#4bf790 38%,#1fbf67 100%) left/calc(var(--v) + (0.5 - var(--p)) * 26px) 100% no-repeat,#010304;box-shadow:inset 0 1px 3px #000,0 1px 0 rgba(255,255,255,.08)}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:36px;margin-top:-14px;border-radius:6px;background:linear-gradient(90deg,transparent calc(50% - 3px),#5a2a06 calc(50% - 3px) calc(50% - 1.5px),#ff8a1f calc(50% - 1.5px) calc(50% + 1.5px),#5a2a06 calc(50% + 1.5px) calc(50% + 3px),transparent calc(50% + 3px)) center/100% 80% no-repeat,linear-gradient(180deg,#f4f6f9 0,#d6dae0 44%,#a7adb6 50%,#c4c9d0 62%,#8c939d 100%);border:1px solid #05070a;box-shadow:0 3px 6px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.9),inset 0 -2px 3px rgba(0,0,0,.35)}
+/* From here / Copy from here keep blinking orange until the other end is set; the other end and the Go button flash green 3 times */
+@keyframes blinkO{50%{box-shadow:inset 0 1px 0 var(--hi),0 2px 0 var(--edge),0 0 0 2px #ff8a1f,0 0 16px 3px rgba(255,138,31,.85);color:#ffc27a}}
+@keyframes flashG{50%{box-shadow:inset 0 1px 0 var(--hi),0 2px 0 var(--edge),0 0 0 2px #4bf790,0 0 16px 3px rgba(75,247,144,.85);color:#8dffb9}}
+button.blinkO{animation:blinkO .9s ease-in-out infinite}
+button.flashG{animation:flashG .45s ease-in-out 3}
 .win input[type=range]::-webkit-slider-runnable-track{background:linear-gradient(180deg,#ffc27a 0,#ff8a1f 38%,#d96a08 100%) left/calc(var(--v) + (0.5 - var(--p)) * 26px) 100% no-repeat,#0a0502}
 #slList .cur{outline:2px solid var(--vfd);outline-offset:2px;border-radius:8px}
 #slList .vopen{border-color:#0b2a19;color:var(--vfd);text-shadow:0 0 8px rgba(75,247,144,.55)}
@@ -183,7 +188,7 @@ body[data-tab="mix"] #pane-mix,body[data-tab="click"] #pane-click,body[data-tab=
 </head>
 <body>
 <header id="top">
-<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 67</span></span></h1>
+<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 68</span></span></h1>
 <div class="srow"><select id="song" aria-label="Song"><option value="" disabled selected>Choose a song…</option><option value="__free__">Free recording (no song)</option></select><button class="pick blink" id="pick">Load audio</button></div>
 <div class="tabs" role="tablist"><button role="tab" data-tab="mix" aria-selected="true">Mix</button><button role="tab" data-tab="click" aria-selected="false">Click</button><button role="tab" data-tab="rec" aria-selected="false">Rec</button><button role="tab" data-tab="songs" aria-selected="false">Songs</button><button role="tab" data-tab="tool" aria-selected="false">Tool</button></div>
 </header>
@@ -1200,8 +1205,11 @@ function cpRender(){
     box.appendChild(el);
   });
 }
-$("cpSrc").onclick=()=>{ cpS=barHeadIdx(posSample/ctx.sampleRate); cpRender(); };
-$("cpDst").onclick=()=>{ cpD=barHeadIdx(posSample/ctx.sampleRate); cpRender(); };
+function flash3(el){ el.classList.remove("flashG"); void el.offsetWidth; el.classList.add("flashG"); }
+document.addEventListener("animationend",e=>{ if(e.target.classList&&e.target.classList.contains("flashG")) e.target.classList.remove("flashG"); });
+function blinkOff(){ ["cpSrc","bfFrom"].forEach(id=>$(id).classList.remove("blinkO")); }
+$("cpSrc").onclick=()=>{ cpS=barHeadIdx(posSample/ctx.sampleRate); cpRender(); $("cpSrc").classList.add("blinkO"); };
+$("cpDst").onclick=()=>{ cpD=barHeadIdx(posSample/ctx.sampleRate); cpRender(); $("cpSrc").classList.remove("blinkO"); flash3($("cpDst")); };
 $("cpGo").onclick=()=>{
   if(!loaded||!meta||!meta.orig) return; const msg=$("cpMsg"), n=Math.floor(+$("cpN").value), b=beatsPerBar(), e=n*b, t=meta.click_times_sec;
   if(playing||rec) return msg.textContent=tr("Stop playback first.");
@@ -1211,7 +1219,7 @@ $("cpGo").onclick=()=>{
   if(cpS===cpD) return msg.textContent=tr("The source and the paste position are the same bar.");
   if(state.bcopy.length>=50) return msg.textContent=tr("Too many pastes (50). Delete one.");
   const from=fmtT(t[cpS]), to=fmtT(t[cpD]);
-  state.bcopy.push({ts:t[cpS]-state.bshift/1000,td:t[cpD]-state.bshift/1000,n,b}); cpApply(); cpSend(); cpRender(); saveState();
+  state.bcopy.push({ts:t[cpS]-state.bshift/1000,td:t[cpD]-state.bshift/1000,n,b}); cpApply(); cpSend(); cpRender(); saveState(); flash3($("cpGo"));
   msg.textContent=tr(n>1?"Pasted {0} bars from {1} onto {2}.":"Pasted {0} bar from {1} onto {2}.",n,from,to);
 };
 // ---- Auto fix: the beats between From here and To here are replaced by beats at the song's steady tempo (a song with a steady tempo). Applied first (see cpApply) ----
@@ -1233,8 +1241,8 @@ function bfRender(){
 }
 function bfBusy(){ if(!loaded||!meta||!meta.orig) return true; if(playing||rec){ $("bfMsg").textContent=tr("Stop playback first."); return true; } $("bfMsg").textContent=""; return false; }
 function bfApply(){ cpApply(); cpSend(); cpRender(); bfRender(); bpRender(); saveState(); }
-$("bfFrom").onclick=()=>{ bfA=posSample/ctx.sampleRate; bfRender(); };
-$("bfTo").onclick=()=>{ bfB=posSample/ctx.sampleRate; bfRender(); };
+$("bfFrom").onclick=()=>{ bfA=posSample/ctx.sampleRate; bfRender(); $("bfFrom").classList.add("blinkO"); };
+$("bfTo").onclick=()=>{ bfB=posSample/ctx.sampleRate; bfRender(); $("bfFrom").classList.remove("blinkO"); flash3($("bfTo")); };
 $("bfGo").onclick=()=>{
   if(bfBusy()) return; const r=bfRange(), msg=$("bfMsg");
   if(!r){ msg.textContent=tr("Set From and To first."); return; }
@@ -1242,7 +1250,7 @@ $("bfGo").onclick=()=>{
   if(!gridFit(meta.orig)){ msg.textContent=tr("Not enough beats to find the tempo."); return; }
   if(state.bauto.length>=50){ msg.textContent=tr("Too many pastes (50). Delete one."); return; }
   const c=meta.click_times_sec, sh=state.bshift/1000;
-  state.bauto.push({ta:c[r.a]-sh,tb:c[r.b]-sh}); bfA=bfB=-1; bfApply();
+  state.bauto.push({ta:c[r.a]-sh,tb:c[r.b]-sh}); bfA=bfB=-1; bfApply(); flash3($("bfGo"));
 };
 // ---- Beat position: every beat moves by the same amount, or one beat moves a little. Applied after Copy bars (see cpApply); the click and the pre-roll follow ----
 let bpI=-1;   // the selected beat
@@ -1599,7 +1607,7 @@ async function loadSong(title){
     }
     if(free){ N=Math.round(FREE_SEC*sr); node.port.postMessage({type:"len",n:N}); }
     songN=N; if(state.tsel!=null){ const ok=await sendTake(title,state.tsel); if(token!==loadToken) return; if(!ok){ state.tsel=null; saveState(); } }
-    meta.orig=meta.click_times_sec.slice(); cpApply(); cpS=-1; cpD=-1; cpRender(); $("cpMsg").textContent=""; bpI=-1; bpRender(); bfA=bfB=-1; bfRender(); $("bpMsg").textContent=""; $("bfMsg").textContent="";   // the saved bar copies are applied on every load
+    meta.orig=meta.click_times_sec.slice(); cpApply(); cpS=-1; cpD=-1; cpRender(); $("cpMsg").textContent=""; bpI=-1; bpRender(); bfA=bfB=-1; blinkOff(); bfRender(); $("bpMsg").textContent=""; $("bfMsg").textContent="";   // the saved bar copies are applied on every load
     const times=Float64Array.from(meta.click_times_sec,t=>t*sr); const acc=new Uint8Array(meta.click_times_sec.length);   // no accent: every click sounds the same (older metas flag the count)
     node.port.postMessage({type:"clicks",times,acc},[times.buffer,acc.buffer]);
     node.port.postMessage({type:"done"}); sendParams();
