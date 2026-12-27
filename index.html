@@ -35,7 +35,11 @@ h1 .hr{display:flex;align-items:center;gap:6px;margin-left:auto}
 h1 .hr select{width:auto;max-width:8em;margin:0;padding:5px 8px;font-size:14px;font-weight:400}
 h1 .hr button{padding:5px 10px;font-size:14px;font-weight:600;white-space:nowrap}
 select,button{font:inherit;color:var(--text);background:linear-gradient(180deg,var(--key1),var(--key2));border:1px solid var(--edge);border-radius:10px;padding:10px 12px;box-shadow:inset 0 1px 0 var(--hi),0 2px 0 var(--edge),0 3px 6px rgba(0,0,0,.45);text-shadow:0 1px 0 rgba(0,0,0,.6)}
-button:active:not(:disabled){transform:translateY(1px);box-shadow:inset 0 1px 3px rgba(0,0,0,.6),0 1px 0 var(--edge)}
+button{transition:transform .08s ease-out}
+button:active:not(:disabled),button.press:not(:disabled){transform:translateY(1px) scale(.95);box-shadow:inset 0 1px 3px rgba(0,0,0,.6),0 1px 0 var(--edge)}
+/* a press sinks the button and flashes its edge for a moment; the blink and flash rules below come later, so they win on the buttons that use them */
+@keyframes popE{40%{box-shadow:inset 0 1px 3px rgba(0,0,0,.6),0 0 0 2px rgba(255,255,255,.85),0 0 12px rgba(255,255,255,.55)}}
+button.pop:not(:disabled){animation:popE .2s ease-out}
 button:disabled,input:disabled,select:disabled{opacity:.4}
 select{width:100%;margin-top:8px;-webkit-appearance:none;appearance:none;padding-right:30px;background:linear-gradient(135deg,transparent 50%,#9aa5ad 50%) right 14px center/6px 6px no-repeat,linear-gradient(225deg,transparent 50%,#9aa5ad 50%) right 8px center/6px 6px no-repeat,linear-gradient(180deg,#10141a,#171b21);box-shadow:inset 0 2px 5px #000,0 1px 0 rgba(255,255,255,.06)}
 #song{background:linear-gradient(135deg,transparent 50%,var(--amber) 50%) right 18px center/7px 7px no-repeat,linear-gradient(225deg,transparent 50%,var(--amber) 50%) right 11px center/7px 7px no-repeat,linear-gradient(180deg,#1b0f03,#130b04);color:var(--amber);font-weight:700;font-size:18px;padding:12px 36px 12px 14px;text-shadow:0 0 10px rgba(255,150,30,.45);box-shadow:inset 0 2px 8px rgba(0,0,0,.75),inset 0 0 22px rgba(255,150,30,.07),0 1px 0 rgba(255,255,255,.06)}
@@ -87,7 +91,8 @@ select{width:100%;margin-top:8px;-webkit-appearance:none;appearance:none;padding
 .vrow input[type=range]{flex:1;min-width:0;height:32px}
 .big{flex:1;height:54px;font-weight:700;font-size:17px;border-radius:12px}
 #play::before,#stop::before,#fRec::before{content:"";display:inline-block;margin-right:10px;vertical-align:-1px}
-#play::before{width:12px;height:12px;border-radius:50%;background:#0a0c10;box-shadow:inset 0 1px 1px rgba(255,255,255,.2)}
+#play::before{width:12px;height:12px;border-radius:50%;background:#0a0c10;box-shadow:inset 0 1px 1px rgba(255,255,255,.2);transition:background .15s,box-shadow .15s}
+#play.lit::before{background:radial-gradient(circle at 35% 35%,#c9ffd9,#4bf790 55%,#1fbf67);box-shadow:0 0 10px 2px rgba(75,247,144,.85)}
 #stop::before{width:11px;height:11px;border-radius:2px;background:#d5dae1}
 .win{background:linear-gradient(180deg,#1b0f03,#120a04);border:1px solid #05070a;border-radius:12px;padding:8px 12px 6px;box-shadow:inset 0 2px 8px rgba(0,0,0,.75),inset 0 0 24px rgba(255,150,30,.07),0 1px 0 rgba(255,255,255,.05)}
 #seek{width:100%;height:36px}
@@ -188,7 +193,7 @@ body[data-tab="mix"] #pane-mix,body[data-tab="click"] #pane-click,body[data-tab=
 </head>
 <body>
 <header id="top">
-<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 73</span></span></h1>
+<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 74</span></span></h1>
 <div class="srow"><select id="song" aria-label="Song"><option value="" disabled selected>Choose a song…</option><option value="__free__">Free recording (no song)</option></select><button class="pick blink" id="pick">Load audio</button></div>
 <div class="tabs" role="tablist"><button role="tab" data-tab="mix" aria-selected="true">Mix</button><button role="tab" data-tab="click" aria-selected="false">Click</button><button role="tab" data-tab="rec" aria-selected="false">Rec</button><button role="tab" data-tab="songs" aria-selected="false">Songs</button><button role="tab" data-tab="tool" aria-selected="false">Tool</button></div>
 </header>
@@ -1245,6 +1250,14 @@ function cpRender(){
 }
 function flash3(el){ el.classList.remove("flashG"); void el.offsetWidth; el.classList.add("flashG"); }
 document.addEventListener("animationend",e=>{ if(e.target.classList&&e.target.classList.contains("flashG")) e.target.classList.remove("flashG"); });
+// The dot of the Play button lights green while the song plays (not while recording)
+new MutationObserver(()=>$("play").classList.toggle("lit",!!playing&&!rec)).observe($("play"),{childList:true,characterData:true,subtree:true});
+// A press: the button sinks (at least 0.15 s, so a quick tap on a phone shows it) and its edge flashes; the tap button only sinks, to keep its sound as early as possible
+document.addEventListener("pointerdown",e=>{
+  const b=e.target.closest&&e.target.closest("button"); if(!b||b.disabled) return;
+  b.classList.add("press"); clearTimeout(b._pt); b._pt=setTimeout(()=>b.classList.remove("press","pop"),260); setTimeout(()=>b.classList.remove("press"),150);
+  if(b.id!=="mTap"){ b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); }
+},true);
 function blinkOff(){ ["cpSrc","bfFrom"].forEach(id=>$(id).classList.remove("blinkO")); }
 $("cpSrc").onclick=()=>{ cpS=barHeadIdx(posSample/ctx.sampleRate); cpRender(); $("cpSrc").classList.add("blinkO"); };
 $("cpDst").onclick=()=>{ cpD=barHeadIdx(posSample/ctx.sampleRate); cpRender(); $("cpSrc").classList.remove("blinkO"); flash3($("cpDst")); };
