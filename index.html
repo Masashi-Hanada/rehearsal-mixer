@@ -122,7 +122,7 @@ input[type=checkbox]{accent-color:var(--vfd)}
 input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;--v:0%;--p:0}
 input[type=range]::-webkit-slider-runnable-track{height:9px;border-radius:5px;background:linear-gradient(180deg,#8dffb9 0,#4bf790 38%,#1fbf67 100%) left/calc(var(--v) + (0.5 - var(--p)) * 26px) 100% no-repeat,#010304;box-shadow:inset 0 1px 3px #000,0 1px 0 rgba(255,255,255,.08)}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:36px;margin-top:-14px;border-radius:6px;background:linear-gradient(90deg,transparent calc(50% - 3px),#5a2a06 calc(50% - 3px) calc(50% - 1.5px),#ff8a1f calc(50% - 1.5px) calc(50% + 1.5px),#5a2a06 calc(50% + 1.5px) calc(50% + 3px),transparent calc(50% + 3px)) center/100% 80% no-repeat,linear-gradient(180deg,#f4f6f9 0,#d6dae0 44%,#a7adb6 50%,#c4c9d0 62%,#8c939d 100%);border:1px solid #05070a;box-shadow:0 3px 6px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.9),inset 0 -2px 3px rgba(0,0,0,.35)}
-.win input[type=range]::-webkit-slider-runnable-track{background:#0a0502}
+.win input[type=range]::-webkit-slider-runnable-track{background:linear-gradient(180deg,#ffc27a 0,#ff8a1f 38%,#d96a08 100%) left/calc(var(--v) + (0.5 - var(--p)) * 26px) 100% no-repeat,#0a0502}
 #slList .cur{outline:2px solid var(--vfd);outline-offset:2px;border-radius:8px}
 #slList .vopen{border-color:#0b2a19;color:var(--vfd);text-shadow:0 0 8px rgba(75,247,144,.55)}
 #slList .slw.dragging{position:relative;z-index:5;opacity:.92;background:var(--panel);box-shadow:0 4px 14px rgba(0,0,0,.5);border-radius:10px}
@@ -183,7 +183,7 @@ body[data-tab="mix"] #pane-mix,body[data-tab="click"] #pane-click,body[data-tab=
 </head>
 <body>
 <header id="top">
-<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 66</span></span></h1>
+<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 67</span></span></h1>
 <div class="srow"><select id="song" aria-label="Song"><option value="" disabled selected>Choose a song…</option><option value="__free__">Free recording (no song)</option></select><button class="pick blink" id="pick">Load audio</button></div>
 <div class="tabs" role="tablist"><button role="tab" data-tab="mix" aria-selected="true">Mix</button><button role="tab" data-tab="click" aria-selected="false">Click</button><button role="tab" data-tab="rec" aria-selected="false">Rec</button><button role="tab" data-tab="songs" aria-selected="false">Songs</button><button role="tab" data-tab="tool" aria-selected="false">Tool</button></div>
 </header>
@@ -815,13 +815,13 @@ function tnStop(msg){
 }
 $("tnBtn").onclick=()=>{ if(tn) tnStop(); else tnStart(); };
 $("tnMinus").onclick=()=>tnSetRef(tnRef-1); $("tnPlus").onclick=()=>tnSetRef(tnRef+1); $("tnRefReset").onclick=()=>tnSetRef(440);
-// The volume sliders show a green fill up to the thumb (the seek bar and the click-point slider have none)
+// The volume sliders show a green fill up to the thumb, the seek bar an orange one (the click-point slider has none)
+function paintRange(r){
+  const mn=+r.min||0,mx=+r.max||100,p=mx>mn?Math.max(0,Math.min(1,(+r.value-mn)/(mx-mn))):0,v=(p*100).toFixed(1)+"%";
+  if(r.style.getPropertyValue("--v")!==v){ r.style.setProperty("--v",v); r.style.setProperty("--p",p.toFixed(3)); }
+}
 function paintRanges(){
-  document.querySelectorAll("input[type=range]").forEach(r=>{
-    if(r.closest(".win")||r.id==="rangeSl") return;
-    const mn=+r.min||0,mx=+r.max||100,p=mx>mn?Math.max(0,Math.min(1,(+r.value-mn)/(mx-mn))):0,v=(p*100).toFixed(1)+"%";
-    if(r.style.getPropertyValue("--v")!==v){ r.style.setProperty("--v",v); r.style.setProperty("--p",p.toFixed(3)); }
-  });
+  document.querySelectorAll("input[type=range]").forEach(r=>{ if(r.id!=="rangeSl") paintRange(r); });
 }
 document.addEventListener("input",e=>{ if(e.target&&e.target.type==="range") paintRanges(); });
 setInterval(paintRanges,300);
@@ -1285,7 +1285,7 @@ function setCdelay(ms){
 function moveStart(d){ if(ptSel=="end") setEndBeat((state.end!=null?nearestBeat(state.end):nearestBeat(state.start))+d); else setStartBeat(nearestBeat(state.start)+d); }
 function updateTime(){
   const sr=ctx?ctx.sampleRate:44100; const t=posSample/sr;
-  if(!seeking){$("tcur").textContent=fmtCur(t); if(durSec){ const sv=Math.round(t/durSec*1000); $("seek").value=sv; }}
+  if(!seeking){$("tcur").textContent=fmtCur(t); if(durSec){ const sv=Math.round(t/durSec*1000); $("seek").value=sv; paintRange($("seek")); }}
   if(!seeking) mkSync(t);
 }
 function setEnabled(on){["play","stop","seek","fRec","slA","slB","slAB","rate","rateReset","bpmMinus","bpmPlus","export","startM4","startM1","startP1","startP4","startSet","startReset","ptStart","ptEnd","repBtn","rangeSl","cdelayIn","cDm100","cDm10","cDm1","cDp1","cDp10","cDp100","cReset","mAdd","mUBar","mUBeat","mUFree","mTri","mHead","mHeadReset","recBtn","recRefresh","recIn","recCh","monBtn","peakReset","fbM5","fbM1","fbIn","fbP1","fbP5","keyM","keyP","keyReset","cpSrc","cpDst","cpN","cpGo","bfFrom","bfTo","bfGo","cpre","cprM4","cprM1","cprP1","cprP4","bsReset","bsM50","bsM10","bsP10","bsP50","bpPrev","bpHere","bpNext","bnM10","bnM1","bnP1","bnP10","bnReset","mkIns"].forEach(id=>$(id).disabled=!on);}
