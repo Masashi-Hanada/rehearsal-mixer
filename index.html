@@ -188,7 +188,7 @@ body[data-tab="mix"] #pane-mix,body[data-tab="click"] #pane-click,body[data-tab=
 </head>
 <body>
 <header id="top">
-<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 68</span></span></h1>
+<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 69</span></span></h1>
 <div class="srow"><select id="song" aria-label="Song"><option value="" disabled selected>Choose a song…</option><option value="__free__">Free recording (no song)</option></select><button class="pick blink" id="pick">Load audio</button></div>
 <div class="tabs" role="tablist"><button role="tab" data-tab="mix" aria-selected="true">Mix</button><button role="tab" data-tab="click" aria-selected="false">Click</button><button role="tab" data-tab="rec" aria-selected="false">Rec</button><button role="tab" data-tab="songs" aria-selected="false">Songs</button><button role="tab" data-tab="tool" aria-selected="false">Tool</button></div>
 </header>
@@ -1141,8 +1141,8 @@ let cpS=-1, cpD=-1;
 const barNo=i=>Math.floor((i-barHead())/beatsPerBar())+1;
 function barHeadIdx(sec){ const c=meta&&meta.click_times_sec; if(!c||!c.length) return -1; const i=nearestBeat(sec), b=beatsPerBar(); return i-((((i-barHead())%b)+b)%b); }
 function nearIdx(t,x){ let lo=0,hi=t.length-1; while(lo<hi){ const m=(lo+hi)>>1; if(t[m]<x) lo=m+1; else hi=m; } return (lo>0&&x-t[lo-1]<=t[lo]-x)?lo-1:lo; }
-function gridFit(o){   // the steady tempo of the file's own beats: period T and one beat time p0 (circular statistics, then a least squares fit on the beats that agree)
-  if(meta.gfit&&meta.gfit.o===o) return meta.gfit.r;
+function gridFit(o){ if(meta.gfit&&meta.gfit.o===o) return meta.gfit.r; const r=fitGridOf(o); meta.gfit={o,r}; return r; }
+function fitGridOf(o){   // the steady tempo of the file's own beats: period T and one beat time p0 (circular statistics, then a least squares fit on the beats that agree)
   let r=null;
   if(o.length>=8){
     const d=[]; for(let i=1;i<o.length;i++) d.push(o[i]-o[i-1]); d.sort((a,b)=>a-b); const med=d[d.length>>1];
@@ -1158,7 +1158,7 @@ function gridFit(o){   // the steady tempo of the file's own beats: period T and
     }
     p0=((p0%T)+T)%T; r={T,p0};
   }
-  meta.gfit={o,r}; return r;
+  return r;
 }
 function autoApply(t,o){   // the beats of the stretch are replaced by beats at the steady tempo (their number may change)
   const fit=gridFit(meta.orig); if(!fit) return t;
@@ -1370,6 +1370,33 @@ function beatTrack(env,hs,bpm0,tight){
   let a=0,b=bt.length-1; while(a<=b&&!(sb[a]>th)) a++; while(b>=a&&!(sb[b]>th)) b--;
   return bt.slice(a,b+1);
 }
+// The beat tracker sometimes runs half a beat off the beat for a stretch, and its period is only as fine as the frames. So the beats are laid on the steady tempo of the whole song:
+// the phase is followed beat by beat (a beat within a quarter beat of it is kept as it is, one half a beat away is dropped and its place is taken by the grid), and the two ends
+// continue at the period of their last beats. Returns null when the song does not keep a steady tempo (most beats off the grid), then the tracker's own beats are used.
+function regridBeats(bb,dur){
+  const n=bb.length; if(n<24) return null;
+  const G=fitGridOf(bb); if(!G) return null; const T=G.T, p0=G.p0, tol=0.25*T, wrap=x=>x-T*Math.round(x/T);
+  let phi=0, buf=[]; const acc=new Uint8Array(n), phiAt=new Float64Array(n), A=[];
+  for(let i=0;i<n;i++){
+    const d=wrap(bb[i]-p0-phi);
+    if(Math.abs(d)<=tol){ acc[i]=1; phi+=A.length?0.3*d:d; A.push(i); buf=[]; }
+    else{   // off the phase: a run of 64 beats that agree with each other is a real change of phase, a shorter run is a slip
+      buf.push({i,d});
+      if(buf.length>=64){ const v=buf.map(q=>q.d).sort((a,b)=>a-b); if(v[v.length-1]-v[0]<0.2*T){ phi+=v[v.length>>1]; for(const q of buf){ acc[q.i]=1; A.push(q.i); } buf=[]; } else buf.shift(); }
+    }
+    phiAt[i]=phi;
+  }
+  A.sort((a,b)=>a-b); if(A.length<n*0.6||A.length<20) return null;
+  for(let i=0;i<A[0];i++) phiAt[i]=phiAt[A[0]];
+  const lb=(x)=>{ let lo=0,hi=n; while(lo<hi){ const m=(lo+hi)>>1; if(bb[m]<x) lo=m+1; else hi=m; } return lo; };
+  const near=x=>{ const j=Math.min(n-1,lb(x)); return j>0&&Math.abs(bb[j-1]-x)<Math.abs(bb[j]-x)?j-1:j; };
+  const localT=idx=>{ const t0=bb[idx[0]], xs=idx.map(i=>Math.round((bb[i]-t0)/T)), ys=idx.map(i=>bb[i]), m=idx.length, mx=xs.reduce((a,b)=>a+b,0)/m, my=ys.reduce((a,b)=>a+b,0)/m; let sxy=0,sxx=0; for(let i=0;i<m;i++){ sxy+=(xs[i]-mx)*(ys[i]-my); sxx+=(xs[i]-mx)**2; } const Tl=sxx>0?sxy/sxx:T; return Math.abs(Tl-T)<=0.05*T?Tl:T; };
+  const tHead=bb[A[0]], tTail=bb[A[A.length-1]], Th=localT(A.slice(0,16)), Tt=localT(A.slice(-16));
+  const core=[]; for(let k=Math.floor((tHead-p0)/T);p0+k*T<=tTail+T;k++){ const e=p0+k*T+phiAt[near(p0+k*T)], j=near(e); if(e<tHead-0.5*T||e>tTail+0.5*T) continue; const t=acc[j]&&Math.abs(bb[j]-e)<=tol?bb[j]:e; if(t>=tHead-1e-9&&t<=tTail+1e-9) core.push(t); }
+  const front=[]; for(let t=tHead-Th;t>=-1e-9;t-=Th) front.push(t);
+  const back=[]; for(let t=tTail+Tt;t<dur;t+=Tt) back.push(t);
+  return front.reverse().concat(core,back);
+}
 async function detectBeats(x,sr0,report){
   const tick=()=>new Promise(r=>setTimeout(r,0));
   const f=Math.max(1,Math.round(sr0/11025)), sr=sr0/f, n1=Math.floor(x.length/f), y=new Float32Array(n1);
@@ -1412,6 +1439,8 @@ async function detectBeats(x,sr0,report){
   const off=b.map(v=>{ let m=Infinity,o=0; for(const p of pk){ const d=Math.abs(p-v); if(d<m){ m=d; o=p-v; } } return Math.abs(o)<0.04?o:0; });
   const mf=off.map((_,i)=>{ const w=[]; for(let k=-2;k<=2;k++) w.push(off[Math.min(off.length-1,Math.max(0,i+k))]); w.sort((p,q)=>p-q); return w[2]; });
   const bb=b.map((v,i)=>v+mf[i]);
+  const rg=regridBeats(bb,x.length/sr0);
+  if(rg){ const df=[]; for(let i=1;i<rg.length;i++) df.push(rg[i]-rg[i-1]); df.sort((p,q)=>p-q); return {bpm0, bpm:60/df[df.length>>1], times:rg, detected:bb.length, first:bb[0], last:bb[bb.length-1]}; }
   const dif=[]; for(let i=1;i<bb.length;i++) dif.push(bb[i]-bb[i-1]); const ds=dif.slice().sort((p,q)=>p-q), ib=ds.length%2?ds[(ds.length-1)>>1]:(ds[ds.length/2-1]+ds[ds.length/2])/2;
   const dur=x.length/sr0, grid=bb.slice(); while(grid[grid.length-1]+ib<dur) grid.push(grid[grid.length-1]+ib);
   const front=[]; for(let t=bb[0]-ib;t>=-1e-9;t-=ib) front.push(t);
@@ -1420,13 +1449,13 @@ async function detectBeats(x,sr0,report){
 // meta for a song that has no __meta.json: found once from the drums, then kept (localStorage) until the drums file changes
 async function autoMeta(title,buf,mix,quiet){
   const key="rehearsal-mixer-pwa-ameta:"+title;
-  try{ const c=JSON.parse(localStorage.getItem(key)); if(c&&c.len===buf.length&&c.sr===buf.sampleRate&&c.meta&&Array.isArray(c.meta.click_times_sec)) return c.meta; }catch(e){}
+  try{ const c=JSON.parse(localStorage.getItem(key)); if(c&&c.v===2&&c.len===buf.length&&c.sr===buf.sampleRate&&c.meta&&Array.isArray(c.meta.click_times_sec)) return c.meta; }catch(e){}
   const n=buf.length, a=buf.getChannelData(0); let x=a;
   if(buf.numberOfChannels>1){ const b=buf.getChannelData(1); x=new Float32Array(n); for(let i=0;i<n;i++) x[i]=(a[i]+b[i])*0.5; }
   let r; try{ r=await detectBeats(x,buf.sampleRate,p=>{ if(!quiet) $("status").textContent=tr(mix?"Finding the beats in the song… {0}%":"Finding the beats in the drums… {0}%",Math.round(p*100)); }); }
   catch(e){ throw new Error(tr("Could not find the beats in the drums ({0})",e&&e.message||e)); }
   const m={song:title,auto:true,bpm:Math.round(r.bpm*100)/100,bpm_median:Math.round(r.bpm*100)/100,bar_head_phase:0,click_times_sec:r.times.map(t=>Math.round(t*1e5)/1e5),click_accent:r.times.map(()=>false)};
-  try{ localStorage.setItem(key,JSON.stringify({len:buf.length,sr:buf.sampleRate,meta:m})); }catch(e){}
+  try{ localStorage.setItem(key,JSON.stringify({v:2,len:buf.length,sr:buf.sampleRate,meta:m})); }catch(e){}
   return m;
 }
 
