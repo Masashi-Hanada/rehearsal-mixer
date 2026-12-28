@@ -203,7 +203,7 @@ body[data-tab="mix"] #pane-mix,body[data-tab="click"] #pane-click,body[data-tab=
 </head>
 <body>
 <header id="top">
-<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 88</span></span></h1>
+<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 89</span></span></h1>
 <div class="srow"><select id="song" aria-label="Song"><option value="" disabled selected>Choose a song…</option><option value="__free__">Free recording (no song)</option></select><button class="pick blink" id="pick">Load audio</button></div>
 <div class="tabs" role="tablist"><button role="tab" data-tab="mix" aria-selected="true">Mix</button><button role="tab" data-tab="click" aria-selected="false">Click</button><button role="tab" data-tab="rec" aria-selected="false">Rec</button><button role="tab" data-tab="songs" aria-selected="false">Songs</button><button role="tab" data-tab="tool" aria-selected="false">Tool</button></div>
 </header>
@@ -974,9 +974,9 @@ function mmBuf(key,dur,fn){   // a short sound made once (the first time it is n
 }
 function mmPlayBuf(t,b,a){ const s=ctx.createBufferSource(), g=ctx.createGain(); s.buffer=b; g.gain.value=a; s.connect(g); g.connect(mm.out); s.start(t); }
 const MM_METAL=[205.3,304.4,369.6,522.7,540.4,800];
-function mmMetal(dur,dec,hp,ping){   // cymbals and hi-hats: square waves of unrelated pitches and noise, high-passed
+function mmMetal(dur,dec,hp,ping,nz){   // cymbals and hi-hats: square waves of unrelated pitches and noise, high-passed
   return (d,sr,n)=>{ const a=Math.exp(-2*Math.PI*hp/sr); let px=0,py=0;
-    for(let i=0;i<n;i++){ const t=i/sr; let q=0; for(const f of MM_METAL) q+=Math.sin(2*Math.PI*f*t)>0?1:-1; q=q/6*0.7+(Math.random()*2-1)*0.5; if(ping) q+=ping*Math.sin(2*Math.PI*3300*t)*Math.exp(-t*16);
+    for(let i=0;i<n;i++){ const t=i/sr; let q=0; for(const f of MM_METAL) q+=Math.sin(2*Math.PI*f*t)>0?1:-1; q=q/6*0.7+(Math.random()*2-1)*(nz==null?0.5:nz); if(ping) q+=ping*Math.sin(2*Math.PI*3300*t)*Math.exp(-t*16);
       const x=q*Math.exp(-t*dec); py=a*(py+x-px); px=x; d[i]=py; } };
 }
 const mmNz=()=>Math.random()*2-1;
@@ -988,7 +988,7 @@ const MM_V={
   h:(t,x)=>mmHiss(t,7000,"highpass",0.7,x?0.07:0.04,x?0.45:0.25),
   o:(t,x)=>mmPlayBuf(t,mmBuf("open",0.5,mmMetal(0.5,9,7000,0)),x?0.6:0.4),
   p:(t,x)=>mmPlayBuf(t,mmBuf("pedal",0.07,mmMetal(0.07,70,6000,0)),0.5),
-  d:(t,x)=>mmPlayBuf(t,mmBuf("ride",1.2,mmMetal(1.2,5,4500,1.2)),x?0.7:0.45),
+  d:(t,x)=>mmPlayBuf(t,mmBuf("rideEdge",0.9,mmMetal(0.9,6.5,3500,0,0.9)),x?0.46:0.3),   // the edge of the ride: noisy wash, no pitched ping (the old ping sounded like the bell)
   a:(t,x)=>mmHiss(t,6500,"bandpass",1.5,0.05,x?0.5:0.3),
   l:(t,x)=>mmTone(t,190,130,0.22,x?0.9:0.7),
   g:(t,x)=>mmTone(t,330,260,0.14,x?0.8:0.6),
