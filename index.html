@@ -208,7 +208,7 @@ body[data-tab="mix"] #pane-mix,body[data-tab="click"] #pane-click,body[data-tab=
 </head>
 <body>
 <header id="top">
-<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 96</span></span></h1>
+<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 97</span></span></h1>
 <div class="srow"><select id="song" aria-label="Song"><option value="" disabled selected>Choose a song…</option><option value="__free__">Free recording (no song)</option></select><button class="pick blink" id="pick">Load audio</button></div>
 <div class="tabs" role="tablist"><button role="tab" data-tab="mix" aria-selected="true">Mix</button><button role="tab" data-tab="click" aria-selected="false">Click</button><button role="tab" data-tab="rec" aria-selected="false">Rec</button><button role="tab" data-tab="songs" aria-selected="false">Songs</button><button role="tab" data-tab="tool" aria-selected="false">Tool</button></div>
 </header>
@@ -958,8 +958,8 @@ const MM_PATS=[   // [name, beats per bar, steps per beat, bars, {sound: steps}]
   ["Disco",4,4,1,{k:"X...X...X...X...",s:"....X.......X...",h:"xx.xxx.xxx.xxx.x",o:"..X...X...X...X."}],
   ["Waltz",3,1,1,{k:"X..",s:".xx"}],
   ["Bossa nova",4,2,2,{v:"X..x..x...x..x..",a:"XxXxXxXxXxXxXxXx",l:"X...x...x...x..."}],
-  ["Samba",4,4,1,{u:"x...X...x...X...",b:"x.xx.x.xx.xx.x.x",a:"XxxxXxxxXxxxXxxx"}],   // surdo (muted on 1 and 3, open on 2 and 4), tamborim, shaker
-  ["Salsa",4,2,2,{v:"X..x..x...x.x...",w:"X.x.x.x.x.x.x.x.",m:"x...x...x...x...",t:".x.x.x...x.x.x..",q:"..X.......X.....",n:"......xx......xx"}],   // son clave 3-2, cowbell, conga tumbao (palm, tip, slap, tip, palm, tip, open, open)
+  ["Samba",4,4,1,{u:"x.xxX..Xx.xxX..X",b:".x.x.xx.x.x.x.xx",i:"xx....x.x......x",j:"...xx.....x.x...",a:"XxxXXxxXXxxXXxxX",e:"XxxxxxxxXxxxxxxx",z:".......x.......x"}],   // from a published score of a roda de samba (2 bars of 2/4): surdo (muted x, open X), tamborim, agogo low and high, shaker (accents on the 1st and 4th sixteenth of a beat), pandeiro (a thump on the bar head, an open ring at the end of the bar)
+  ["Salsa",4,2,2,{v:"X..x..x...x.x...",w:"X...x...X...x...",r:"X...X...X...X...",y:"..xx..xx..xx..xx",B:"XxXxXxXxXxXxXxXx",m:"x...x...x...x...",t:".x.x.x...x.x.x..",q:"..X.......X.....",n:"......xx......xx"}],   // son clave 3-2, cowbell on 1 and 3, guiro (long on 1 and 3, two short between), bongo martillo (eighths), conga tumbao (palm, tip, slap, tip, palm, tip, open, open)
   ["Cha-cha-cha",4,2,1,{w:"X.x.x.x.",m:"x...x...",n:"..X...X.",r:"..X.X...",y:"x.....xx"}]   // cowbell on every beat, conga muffled on 1 and 3 and open on 2 and 4, guiro long on 2 and 3 and short on 4, the 4-and and 1
 ];
 let mm=null, mmBusy=false, mmBpm=100, mmPat=0, mmTaps=[], mmNoise=null;
@@ -1011,14 +1011,19 @@ const MM_V={
   g:(t,x)=>mmTone(t,330,260,0.14,x?0.8:0.6),
   v:(t,x)=>mmPlayBuf(t,mmBuf("clave",0.12,(d,sr,n)=>{ for(let i=0;i<n;i++){ const q=i/sr; d[i]=(Math.sin(2*Math.PI*2450*q)*Math.exp(-q*75)+0.35*Math.sin(2*Math.PI*1230*q)*Math.exp(-q*55)+0.25*mmNz()*Math.exp(-q*400)); } }),0.8),
   w:(t,x)=>mmPlayBuf(t,mmBuf("cowbell",0.4,(d,sr,n)=>{ let y=0; for(let i=0;i<n;i++){ const q=i/sr, v=(Math.sin(2*Math.PI*540*q)>0?1:-1)+(Math.sin(2*Math.PI*800*q)>0?1:-1), e=0.65*Math.exp(-q*20)+0.35*Math.exp(-q*5); y+=0.35*(v*e-y); d[i]=y; } }),x?0.7:0.5),
-  u:(t,x)=>x?mmPlayBuf(t,mmBuf("surdoO",0.5,(d,sr,n)=>{ for(let i=0;i<n;i++){ const q=i/sr; d[i]=Math.sin(2*Math.PI*(58+22*Math.exp(-q*25))*q)*Math.exp(-q*7)+0.2*mmNz()*Math.exp(-q*120); } }),1):mmPlayBuf(t,mmBuf("surdoM",0.12,(d,sr,n)=>{ for(let i=0;i<n;i++){ const q=i/sr; d[i]=Math.sin(2*Math.PI*(62+10*Math.exp(-q*40))*q)*Math.exp(-q*40); } }),0.45),
+  u:(t,x)=>x?mmPlayBuf(t,mmBuf("surdoO",0.5,(d,sr,n)=>{ for(let i=0;i<n;i++){ const q=i/sr; d[i]=Math.sin(2*Math.PI*(58+22*Math.exp(-q*25))*q)*Math.exp(-q*7)+0.2*mmNz()*Math.exp(-q*120); } }),0.7):mmPlayBuf(t,mmBuf("surdoM",0.12,(d,sr,n)=>{ for(let i=0;i<n;i++){ const q=i/sr; d[i]=Math.sin(2*Math.PI*(62+10*Math.exp(-q*40))*q)*Math.exp(-q*40); } }),0.32),
   b:(t,x)=>mmPlayBuf(t,mmBuf("tamb",0.14,(d,sr,n)=>{ for(let i=0;i<n;i++){ const q=i/sr; d[i]=Math.sin(2*Math.PI*(780+330*Math.exp(-q*70))*q)*Math.exp(-q*38)+0.3*mmNz()*Math.exp(-q*70); } }),0.6),
   m:(t,x)=>mmPlayBuf(t,mmBuf("cMute",0.1,(d,sr,n)=>{ for(let i=0;i<n;i++){ const q=i/sr; d[i]=Math.sin(2*Math.PI*(175+25*Math.exp(-q*50))*q)*Math.exp(-q*55)+0.25*mmNz()*Math.exp(-q*150); } }),x?0.7:0.55),
   t:(t,x)=>mmPlayBuf(t,mmBuf("cTip",0.07,(d,sr,n)=>{ for(let i=0;i<n;i++){ const q=i/sr; d[i]=Math.sin(2*Math.PI*430*q)*Math.exp(-q*90)+0.5*mmNz()*Math.exp(-q*140); } }),0.3),
   q:(t,x)=>mmPlayBuf(t,mmBuf("cSlap",0.25,(d,sr,n)=>{ let y=0; for(let i=0;i<n;i++){ const q=i/sr; y+=0.5*(mmNz()-y); d[i]=(mmNz()-y*0.5)*Math.exp(-q*45)*0.7+Math.sin(2*Math.PI*340*q)*Math.exp(-q*22)*0.8; } }),0.9),
   n:(t,x)=>mmPlayBuf(t,mmBuf("cOpen",0.45,(d,sr,n)=>{ for(let i=0;i<n;i++){ const q=i/sr, f=205+35*Math.exp(-q*30); d[i]=Math.sin(2*Math.PI*f*q)*Math.exp(-q*8)+0.25*Math.sin(2*Math.PI*f*2.3*q)*Math.exp(-q*14)+0.5*mmNz()*Math.exp(-q*200); } }),x?0.9:0.7),
   r:(t,x)=>mmPlayBuf(t,mmBuf("guiroL",0.32,(d,sr,n)=>{ let y=0; for(let i=0;i<n;i++){ const q=i/sr, ridge=Math.sin(2*Math.PI*75*q)>0?1:0.35; y+=0.45*(mmNz()-y); d[i]=(mmNz()-y)*ridge*Math.min(1,q/0.03)*Math.exp(-q*5); } }),0.6),
-  y:(t,x)=>mmPlayBuf(t,mmBuf("guiroS",0.09,(d,sr,n)=>{ let y=0; for(let i=0;i<n;i++){ const q=i/sr, ridge=Math.sin(2*Math.PI*75*q)>0?1:0.35; y+=0.45*(mmNz()-y); d[i]=(mmNz()-y)*ridge*Math.min(1,q/0.006)*Math.exp(-q*30); } }),0.55)
+  y:(t,x)=>mmPlayBuf(t,mmBuf("guiroS",0.09,(d,sr,n)=>{ let y=0; for(let i=0;i<n;i++){ const q=i/sr, ridge=Math.sin(2*Math.PI*75*q)>0?1:0.35; y+=0.45*(mmNz()-y); d[i]=(mmNz()-y)*ridge*Math.min(1,q/0.006)*Math.exp(-q*30); } }),0.55),
+  i:(t,x)=>mmPlayBuf(t,mmBuf("agoL",0.35,(d,sr,n)=>{ for(let k=0;k<n;k++){ const q=k/sr; d[k]=Math.sin(2*Math.PI*760*q)*Math.exp(-q*14)+0.55*Math.sin(2*Math.PI*2098*q)*Math.exp(-q*22)+0.3*Math.sin(2*Math.PI*4104*q)*Math.exp(-q*40)+0.25*mmNz()*Math.exp(-q*200); } }),x?0.6:0.45),   // agogo, the low bell
+  j:(t,x)=>mmPlayBuf(t,mmBuf("agoH",0.3,(d,sr,n)=>{ for(let k=0;k<n;k++){ const q=k/sr; d[k]=Math.sin(2*Math.PI*1080*q)*Math.exp(-q*16)+0.55*Math.sin(2*Math.PI*2981*q)*Math.exp(-q*24)+0.3*Math.sin(2*Math.PI*5832*q)*Math.exp(-q*44)+0.25*mmNz()*Math.exp(-q*220); } }),x?0.6:0.45),   // agogo, the high bell
+  e:(t,x)=>{ mmPlayBuf(t,mmBuf("pdJ",0.06,(d,sr,n)=>{ let y=0; for(let k=0;k<n;k++){ const q=k/sr; y+=0.7*(mmNz()-y); d[k]=(mmNz()-y)*Math.exp(-q*70)*(1+0.6*Math.sin(2*Math.PI*5200*q)); } }),x?0.5:0.3); if(x) mmPlayBuf(t,mmBuf("pdT",0.16,(d,sr,n)=>{ for(let k=0;k<n;k++){ const q=k/sr; d[k]=Math.sin(2*Math.PI*(150+90*Math.exp(-q*40))*q)*Math.exp(-q*22)+0.15*mmNz()*Math.exp(-q*90); } }),0.7); },   // pandeiro: the jingles, and a thump on the accent
+  z:(t,x)=>mmPlayBuf(t,mmBuf("pdR",0.22,(d,sr,n)=>{ let y=0; for(let k=0;k<n;k++){ const q=k/sr; y+=0.6*(mmNz()-y); d[k]=(mmNz()-y)*Math.exp(-q*18)*(1+0.8*Math.sin(2*Math.PI*4700*q)); } }),0.45),   // pandeiro: the open ring
+  B:(t,x)=>mmPlayBuf(t,mmBuf("bongo",0.1,(d,sr,n)=>{ for(let k=0;k<n;k++){ const q=k/sr; d[k]=Math.sin(2*Math.PI*(560+140*Math.exp(-q*60))*q)*Math.exp(-q*45)+0.35*mmNz()*Math.exp(-q*160); } }),x?0.5:0.32)   // bongo (the martillo)
 };
 function mmShowBeat(i){ const P=MM_PATS[mmPat]; let r=""; for(let k=0;k<P[1];k++) r+=k===i?"\u25CF":"\u25CB"; $("mmBeat").textContent=r; }
 function mmTick(){
