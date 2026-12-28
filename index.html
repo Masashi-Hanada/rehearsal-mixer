@@ -203,7 +203,7 @@ body[data-tab="mix"] #pane-mix,body[data-tab="click"] #pane-click,body[data-tab=
 </head>
 <body>
 <header id="top">
-<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 91</span></span></h1>
+<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 92</span></span></h1>
 <div class="srow"><select id="song" aria-label="Song"><option value="" disabled selected>Choose a song…</option><option value="__free__">Free recording (no song)</option></select><button class="pick blink" id="pick">Load audio</button></div>
 <div class="tabs" role="tablist"><button role="tab" data-tab="mix" aria-selected="true">Mix</button><button role="tab" data-tab="click" aria-selected="false">Click</button><button role="tab" data-tab="rec" aria-selected="false">Rec</button><button role="tab" data-tab="songs" aria-selected="false">Songs</button><button role="tab" data-tab="tool" aria-selected="false">Tool</button></div>
 </header>
@@ -980,14 +980,14 @@ function mmMetal(dur,dec,hp,ping,nz){   // cymbals and hi-hats: square waves of 
       const x=q*Math.exp(-t*dec); py=a*(py+x-px); px=x; d[i]=py; } };
 }
 function mmRideEdge(dur){   // the edge of a ride, tuned to the measured bands, ringing peaks and decay of a real ride: a wash of many weak partials plus the strong ringing peaks, each dying away at its own speed
-  const BN=[[2000,-22,21],[2520,-14,27],[3175,-14,25],[4000,-6.5,42],[5040,-10,28],[6350,-6,38],[8000,0,39],[10080,-0.5,45],[12700,-2,44],[16000,-9,36]],   // centre Hz, level dB, decay dB/s
-    PK=[[3919,-2,36],[4457,-4.6,43],[6115,-7.2,39],[6503,-3.9,36],[7020,-7.3,39],[7343,-0.5,56],[7881,-1.3,35],[8226,-7.2,41],[8527,-7,60],[9238,-6.9,60],[9582,-0.5,47],[10034,-4.4,45],[10960,-6.2,40],[11606,-4.4,60]];
+  const BN=[[400,-24.5,24.3],[504,-19,23.3],[635,-17.5,22.4],[800,-17.2,22.4],[1008,-18.4,15.8],[1270,-16.1,16],[1600,-12.9,14.5],[2016,-22.7,13.5],[2520,-14.5,12.5],[3175,-12.6,18],[4000,-4.6,27.8],[5040,-8.4,22],[6350,-5.7,30.3],[8000,-1.9,36.7],[10080,1.5,41.7],[12700,-2.9,41.6],[16000,-10.5,30.8]],   // centre Hz, level dB, decay dB/s
+    PK=[[3919,-2,36],[4457,-4.6,43],[6115,-7.2,39],[6503,-3.9,36],[7020,-7.3,39],[7343,-0.5,56],[7881,-1.3,35],[8226,-7.2,41],[8527,-7,60],[9238,-6.9,60],[9582,-0.5,47],[10034,-4.4,45],[10960,-6.2,40],[11606,-4.4,60],[743,-26,0],[937,-26,0],[1023,-27.5,0],[1400,-20.5,0],[1507,-23.5,0],[1561,-23,0],[1615,-21.5,0],[2455,-16,0]];
   const itp=(T,f,k)=>{ const x=Math.log2(f); let i=0; while(i<T.length-2&&Math.log2(T[i+1][0])<x) i++; const a=Math.log2(T[i][0]), b=Math.log2(T[i+1][0]), u=Math.min(1,Math.max(0,(x-a)/(b-a))); return T[i][k]*(1-u)+T[i+1][k]*u; };
   return (d,sr,n)=>{
     const add=(f,db,dec)=>{ const w=2*Math.PI*f/sr, c=Math.cos(w), s=Math.sin(w), r=Math.exp(-dec*Math.LN10/20/sr), ph=Math.random()*6.2832; let cr=Math.cos(ph), ci=Math.sin(ph), a=Math.pow(10,db/20);
       for(let i=0;i<n;i++){ d[i]+=a*ci; const t=cr*c-ci*s; ci=cr*s+ci*c; cr=t; a*=r; } };
-    for(let f=1800;f<=16500;f+=60){ const g=f+(Math.random()-0.5)*40; add(g,itp(BN,g,1)+-8.0-10*Math.log10(g/1000),itp(BN,g,2)*0.8); }
-    PK.forEach(p=>add(p[0],p[1]+4.0-10*Math.log10(p[0]/1000),p[2]*0.8));
+    for(let f=350;f<=16500;f+=(f<2000?30:60)){ const st=f<2000?30:60, g=f+(Math.random()-0.5)*st*0.7; add(g,itp(BN,g,1)+-8.0-10*Math.log10(g/1000)+10*Math.log10(st/60),itp(BN,g,2)*1.0); }
+    PK.forEach(p=>add(p[0],p[1]+4.0-10*Math.log10(p[0]/1000),itp(BN,p[0],2)*1.0));
     const at=Math.round(sr*4.0/1000), fo=Math.round(sr*0.06); for(let i=0;i<at&&i<n;i++) d[i]*=i/at; for(let i=0;i<fo&&i<n;i++) d[n-1-i]*=i/fo;
   };
 }
@@ -1000,7 +1000,7 @@ const MM_V={
   h:(t,x)=>mmHiss(t,7000,"highpass",0.7,x?0.07:0.04,x?0.45:0.25),
   o:(t,x)=>mmPlayBuf(t,mmBuf("open",0.5,mmMetal(0.5,9,7000,0)),x?0.6:0.4),
   p:(t,x)=>mmPlayBuf(t,mmBuf("pedal",0.07,mmMetal(0.07,70,6000,0)),0.5),
-  d:(t,x)=>mmPlayBuf(t,mmBuf("ride909",1,mmRideEdge(1)),x?0.51:0.33),   // the edge of the ride, TR-909 style (no bell ping)
+  d:(t,x)=>mmPlayBuf(t,mmBuf("ride909",1,mmRideEdge(1)),x?0.46:0.3),   // the edge of the ride, TR-909 style (no bell ping)
   a:(t,x)=>mmHiss(t,6500,"bandpass",1.5,0.05,x?0.5:0.3),
   l:(t,x)=>mmTone(t,190,130,0.22,x?0.9:0.7),
   g:(t,x)=>mmTone(t,330,260,0.14,x?0.8:0.6),
