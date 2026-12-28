@@ -203,7 +203,7 @@ body[data-tab="mix"] #pane-mix,body[data-tab="click"] #pane-click,body[data-tab=
 </head>
 <body>
 <header id="top">
-<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 93</span></span></h1>
+<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 94</span></span></h1>
 <div class="srow"><select id="song" aria-label="Song"><option value="" disabled selected>Choose a song…</option><option value="__free__">Free recording (no song)</option></select><button class="pick blink" id="pick">Load audio</button></div>
 <div class="tabs" role="tablist"><button role="tab" data-tab="mix" aria-selected="true">Mix</button><button role="tab" data-tab="click" aria-selected="false">Click</button><button role="tab" data-tab="rec" aria-selected="false">Rec</button><button role="tab" data-tab="songs" aria-selected="false">Songs</button><button role="tab" data-tab="tool" aria-selected="false">Tool</button></div>
 </header>
@@ -1000,7 +1000,7 @@ const MM_V={
   h:(t,x)=>mmHiss(t,7000,"highpass",0.7,x?0.07:0.04,x?0.45:0.25),
   o:(t,x)=>mmPlayBuf(t,mmBuf("open",0.5,mmMetal(0.5,9,7000,0)),x?0.6:0.4),
   p:(t,x)=>mmPlayBuf(t,mmBuf("pedal",0.07,mmMetal(0.07,70,6000,0)),0.5),
-  d:(t,x)=>mmPlayBuf(t,mmBuf("ride909",1,mmRideEdge(1)),x?0.33:0.21),   // the edge of the ride, TR-909 style (no bell ping)
+  d:(t,x)=>mmPlayBuf(t,mmBuf("ride909",1,mmRideEdge(1)),x?0.23:0.15),   // the edge of the ride, TR-909 style (no bell ping)
   a:(t,x)=>mmHiss(t,6500,"bandpass",1.5,0.05,x?0.5:0.3),
   l:(t,x)=>mmTone(t,190,130,0.22,x?0.9:0.7),
   g:(t,x)=>mmTone(t,330,260,0.14,x?0.8:0.6),
