@@ -127,14 +127,7 @@ select{width:100%;margin-top:8px;-webkit-appearance:none;appearance:none;padding
 .cbx{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .cbx.c9,.cbx.c6{display:grid;grid-template-columns:repeat(9,1fr);gap:4px}
 .cbx.c6{grid-template-columns:repeat(6,1fr)}
-.cbx.c9 span,.cbx.c6 span{min-width:0;padding:9px 0}
-.cbx[hidden],.cbx.c9[hidden]{display:none}
-.cbx label{position:relative;display:block}
-.cbx input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
-.cbx span{display:block;min-width:40px;padding:9px 8px;text-align:center;border-radius:10px;background:var(--panel);border:1px solid var(--line);color:var(--text);font-weight:600}
-.cbx input:checked+span{background:var(--amber);color:#1a1205;border-color:var(--amber)}
-.cbx input:focus-visible+span{outline:2px solid var(--vfd);outline-offset:1px}
-.cbnm{font:700 22px/1.3 ui-monospace,Menlo,monospace;color:var(--amber);min-height:1.3em;align-self:center}
+.cbx button{padding:9px 0;font-weight:600}
 .cdbad{color:#6cb6ff}
 .cdc{color:var(--amber);font-weight:700}
 .mkprev{margin-top:4px;padding:6px 10px;border-radius:8px;background:#0c0f13;border:1px solid var(--edge);font:15px/1.45 ui-monospace,Menlo,"Hiragino Sans",monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:#f2f5f8}
@@ -228,7 +221,7 @@ body[data-tab="mix"] #pane-mix,body[data-tab="click"] #pane-click,body[data-tab=
 </head>
 <body>
 <header id="top">
-<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 105</span></span></h1>
+<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 106</span></span></h1>
 <div class="srow"><select id="song" aria-label="Song"><option value="" disabled selected>Choose a song…</option><option value="__free__">Free recording (no song)</option></select><button class="pick blink" id="pick">Load audio</button></div>
 <div class="tabs" role="tablist"><button role="tab" data-tab="mix" aria-selected="true">Mix</button><button role="tab" data-tab="click" aria-selected="false">Click</button><button role="tab" data-tab="rec" aria-selected="false">Rec</button><button role="tab" data-tab="songs" aria-selected="false">Songs</button><button role="tab" data-tab="tool" aria-selected="false">Tool</button></div>
 </header>
@@ -1349,13 +1342,12 @@ function mkLink(){   // each locate marker has its own page (a section) at the m
 }
 function mkDropFor(o){ const m=mkSong===cur&&o.id?mk.find(x=>x.lc===o.id):null; if(m) mkDelete(m); }   // erasing a locate marker erases its page too
 const CBR=["C","D","E","F","G","A","B"];
-const CBC=[["7","M7"],["sus4","sus2"],["aug","dim"],["aug","m"],["dim","m"],["dim","sus4"],["dim","sus2"],["aug","sus4"],["aug","sus2"],["b5","aug"],["b5","dim"],["b5","sus4"],["b5","sus2"],["m","sus4"],["m","sus2"],["6","7"],["6","M7"],["maj","dim"]];   // chips that cannot be on together
 function mkRenderList(){
   const box=$("mkList"); box.innerHTML=""; mkUpdCur=null;
   $("mkText").textContent=mk.length?tr(mk.length>1?"{0} pages":"{0} page",mk.length):tr("none");
   mk.forEach((m,i)=>{
     const open=mkOpen===m.id, el=document.createElement("div"); el.className="mrow mkitem"; el.dataset.id=m.id;
-    const chip=(g,v,t)=>`<label><input type="checkbox" data-g="${g}" value="${v}"><span>${t}</span></label>`;
+    const key=(h,k,t)=>`<button class="tight mkk" data-h="${h}" data-k="${k}">${t||k}</button>`;
     el.innerHTML=`<div class="row"><button class="mkhead"><b class="mknm"></b><span class="mkt">${fmt(m.t)}</span><span class="mkpv"></span></button><button class="tight mkgo" style="width:4.5em">${tr("Go to")}</button></div>`;
     const pv=el.querySelector(".mkpv"), head=el.querySelector(".mkhead");
     pv.textContent=mkPrev(m);
@@ -1368,14 +1360,11 @@ function mkRenderList(){
       ed.innerHTML=`${m.lc?`<div class="mklab">${tr("The time moves with the locate marker at the bottom.")}</div>`:`<div class="row" style="margin-top:6px"><span class="mk">${tr("Time")}</span><input type="number" class="num mkti" min="0" step="0.01" inputmode="decimal" aria-label="${tr("Page {0} time in seconds",i+1)}"><span>s</span><button class="tight mknow" style="width:4.5em">${tr("Now")}</button></div>
         <div class="mkfine">${[["-1","\u22121"],["-0.1","\u22120.1"],["0.1","+0.1"],["1","+1"]].map(([d,l])=>`<button class="tight" data-d="${d}" aria-label="${tr(d[0]==="-"?"Move earlier by {0} s":"Move later by {0} s",d.replace("-",""))}">${l}</button>`).join("")}<button class="tight mkdel" style="flex:1.5">${tr("Delete")}</button></div>`}
         <div class="mklab">${tr("Chords")}</div><textarea class="mkchord" rows="2" placeholder="C Am7 | F/A G7" aria-label="${tr("Page {0} upper row",i+1)}"></textarea><div class="mkprev mkpc" hidden></div>
-        <div class="cbx c9">${CBR.map(r=>chip("root",r,r)).join("")}${chip("acc","#","♯")}${chip("acc","b","♭")}</div>
-        <div class="cbx c6">${chip("q","maj","Maj")}${chip("q","m","min")}${chip("e","7","7")}${chip("e","M7","M7")}${chip("e","6","6")}${chip("e","9","9")}</div>
-        <div class="cbx c6">${chip("e","b5","♭5")}${chip("e","add9","add9")}${chip("e","sus4","sus4")}${chip("e","sus2","sus2")}${chip("e","aug","aug")}${chip("e","dim","dim")}</div>
-        <div class="cbx">${chip("sl","slash",tr("Slash chord"))}</div>
-        <div class="cbx c9 cbbass" hidden>${CBR.map(r=>chip("bass",r,r)).join("")}${chip("bacc","#","♯")}${chip("bacc","b","♭")}</div>
-        <div class="row" style="margin-top:6px"><button class="tight mksym" data-s="|" style="flex:1" aria-label="${tr("Bar line")}">|</button><button class="tight mksym" data-s="〜" style="flex:1">〜</button><button class="tight mksym" data-s="ー" style="flex:1">ー</button><button class="tight mksym" data-s="%" style="flex:1">%</button><button class="tight mksym" data-s="N.C." style="flex:1.3">N.C.</button><button class="tight mksym" data-s="x2" style="flex:1">x2</button></div>
-        <div class="row" style="margin-top:6px"><button class="tight mksym" data-s="nl" style="flex:1">${tr("New line")}</button><button class="tight mkclr" style="flex:1">${tr("Clear")}</button></div>
-        <div class="row" style="margin-top:6px"><div class="cbnm" style="flex:1"></div><button class="tight mkcins" style="flex:1.2" disabled>${tr("Insert chord")}</button></div>
+        <div class="cbx c9">${CBR.map(r=>key("word",r)).join("")}${key("join","#","♯")}${key("join","b","♭")}</div>
+        <div class="cbx c6">${["m","7","M7","6","9","/"].map(k=>key("join",k)).join("")}</div>
+        <div class="cbx c6">${key("join","b5","♭5")}${["add9","sus4","sus2","aug","dim"].map(k=>key("join",k)).join("")}</div>
+        <div class="cbx c6">${key("mark","|")}${["〜","ー","%","N.C.","x2"].map(k=>key("mark",k)).join("")}</div>
+        <div class="row" style="margin-top:6px"><button class="tight mknl" style="flex:1">${tr("New line")}</button><button class="tight mkclr" style="flex:1">${tr("Clear")}</button></div>
         <div class="mklab">${tr("Lyrics")}</div><textarea class="mktx mkly" rows="4" placeholder="${tr("e.g. lyrics")}" aria-label="${tr("Page {0} lower row",i+1)}"></textarea>
         <div class="row" style="margin-top:6px"><button class="tight mkadd" style="flex:1">${tr(m.img?"Change image":"Add image")}</button>${m.img?`<button class="tight mkrm" style="flex:1">${tr("Remove image")}</button>`:""}</div>`;
       const ti=ed.querySelector(".mkti"), tx=ed.querySelector(".mktx"), ch=ed.querySelector(".mkchord");
@@ -1383,29 +1372,19 @@ function mkRenderList(){
       const pc=ed.querySelector(".mkpc");
       const upd=()=>{ pc.hidden=!m.chord; pc.textContent=""; if(!pc.hidden) pc.appendChild(cdFrag(m.chord,cdShift())); };   // the check line: the chords as the page shows them (shifted by the Key), a word that is not a chord in blue
       upd(); mkUpdCur=upd;
-      const chips=[...ed.querySelectorAll(".cbx input")], on=()=>new Set(chips.filter(c=>c.checked).map(c=>c.value)), val=g=>{ const c=chips.find(x=>x.dataset.g===g&&x.checked); return c?c.value:""; };
-      const cbName=()=>{   // the chord the chips make; "" until a root is chosen
-        const root=val("root"); if(!root) return ""; const o=on(), nine=o.has("9"), six=o.has("6");
-        let x=val("acc")+(o.has("dim")?"dim":o.has("aug")?"aug":o.has("m")?"m":"");
-        x+=six&&nine?"69":o.has("M7")?(nine?"M9":"M7"):nine?"9":o.has("7")?"7":six?"6":"";
-        x+=o.has("sus4")?"sus4":o.has("sus2")?"sus2":""; if(o.has("add9")) x+="add9"; if(o.has("b5")) x+="b5";
-        const bs=o.has("slash")?val("bass"):""; return root+x+(bs?"/"+bs+val("bacc"):"");
+      const keyLog=[];   // what each key put in, so Clear can take it back
+      const putAt=(str,how)=>{   // puts text at the cursor of the chord box. how: "join" adds to the chord before it (m, 7, ♯ …), "word" starts a new chord, "mark" stands apart
+        const a=ch.selectionStart==null?ch.value.length:ch.selectionStart, z=ch.selectionEnd==null?a:ch.selectionEnd, p=a>0?ch.value[a-1]:"", gap=p&&!/[\s\/]/.test(p)?" ":"";
+        const ins=how==="join"?str:how==="word"?gap+str:gap+str+" ";
+        ch.value=ch.value.slice(0,a)+ins+ch.value.slice(z); ch.selectionStart=ch.selectionEnd=a+ins.length; keyLog.push(ins); ch.dispatchEvent(new Event("input",{bubbles:true}));
       };
-      const cbShow=()=>{ const n=cbName(); ed.querySelector(".cbnm").textContent=n; ed.querySelector(".mkcins").disabled=!n; ed.querySelector(".cbbass").hidden=!on().has("slash"); };
-      chips.forEach(c=>{ c.onchange=()=>{
-        if(c.checked){
-          if(c.dataset.g!=="e"&&c.dataset.g!=="sl") chips.forEach(o=>{ if(o!==c&&o.dataset.g===c.dataset.g) o.checked=false; });   // root, ♯♭, Maj/min, bass: one of each
-          CBC.forEach(([p,q])=>{ if(c.dataset.g!=="root"&&c.dataset.g!=="bass"&&(c.value===p||c.value===q)){ const w=c.value===p?q:p; chips.forEach(o=>{ if(o.value===w&&(o.dataset.g==="e"||o.dataset.g==="q")) o.checked=false; }); } });
-        }
-        cbShow();
-      }; });
-      const putAt=(str,raw)=>{   // puts text at the cursor of the chord box; the chips stay as they are
-        const a=ch.selectionStart==null?ch.value.length:ch.selectionStart, z=ch.selectionEnd==null?a:ch.selectionEnd, ins=raw?str:((a>0&&!/\s/.test(ch.value[a-1]))?" ":"")+str+" ";
-        ch.value=ch.value.slice(0,a)+ins+ch.value.slice(z); ch.selectionStart=ch.selectionEnd=a+ins.length; ch.dispatchEvent(new Event("input",{bubbles:true}));
+      ed.querySelectorAll(".mkk").forEach(b=>{ b.onclick=()=>putAt(b.dataset.k,b.dataset.h); });
+      ed.querySelector(".mknl").onclick=()=>putAt("\n","join");
+      ed.querySelector(".mkclr").onclick=()=>{   // takes back what the last key put in, or else one character
+        const a=ch.selectionStart==null?ch.value.length:ch.selectionStart, z=ch.selectionEnd==null?a:ch.selectionEnd;
+        let b=a; if(z===a){ const l=keyLog.pop(); b=l&&ch.value.slice(0,a).endsWith(l)?a-l.length:Math.max(0,a-1); }
+        ch.value=ch.value.slice(0,b)+ch.value.slice(z); ch.selectionStart=ch.selectionEnd=b; ch.dispatchEvent(new Event("input",{bubbles:true}));
       };
-      ed.querySelector(".mkcins").onclick=()=>{ const n=cbName(); if(n) putAt(n); };
-      ed.querySelectorAll(".mksym").forEach(b=>{ b.onclick=()=>{ if(b.dataset.s==="nl") putAt("\n",true); else putAt(b.dataset.s); }; });
-      ed.querySelector(".mkclr").onclick=()=>{ chips.forEach(c=>{ c.checked=false; }); cbShow(); };
       if(ti){ ti.onchange=()=>mkSetTime(m,parseFloat(ti.value)); ed.querySelector(".mknow").onclick=()=>{ if(loaded&&ctx) mkSetTime(m,posSample/ctx.sampleRate); }; }
       tx.oninput=()=>{ m.text=tx.value; pv.textContent=mkPrev(m); mkSave(true); if(mkAt(mkNow)===mk.indexOf(m)) mkRenderView(); };
       tx.onblur=mkFlush;
