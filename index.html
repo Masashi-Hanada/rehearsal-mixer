@@ -218,7 +218,7 @@ body[data-tab="mix"] #pane-mix,body[data-tab="click"] #pane-click,body[data-tab=
 </head>
 <body>
 <header id="top">
-<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 109</span></span></h1>
+<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 110</span></span></h1>
 <div class="srow"><select id="song" aria-label="Song"><option value="" disabled selected>Choose a song…</option><option value="__free__">Free recording (no song)</option></select><button class="pick blink" id="pick">Load audio</button></div>
 <div class="tabs" role="tablist"><button role="tab" data-tab="mix" aria-selected="true">Mix</button><button role="tab" data-tab="click" aria-selected="false">Click</button><button role="tab" data-tab="rec" aria-selected="false">Rec</button><button role="tab" data-tab="songs" aria-selected="false">Songs</button><button role="tab" data-tab="tool" aria-selected="false">Tool</button></div>
 </header>
@@ -2314,7 +2314,7 @@ let exporting=false;
 async function exportMp3(){
   if(!loaded||exporting) return; exporting=true; preKill();
   const title=cur, s=songs.get(title), st0=state, m0=meta, sr=ctx.sampleRate, out=$("exportOut");
-  node.port.postMessage({type:"pause"}); playing=false; $("play").textContent=tr("Play"); setEnabled(false); out.textContent=tr("Rendering…");
+  node.port.postMessage({type:"pause"}); playing=false; $("play").textContent=tr("Play"); setEnabled(false); $("song").disabled=true; out.textContent=tr("Rendering…");   // the song cannot be changed meanwhile
   try{
     node.port.postMessage({type:"clear"}); loaded=false;          // free the live engine's memory while rendering
     const oc=new OfflineAudioContext(2,Math.ceil(durSec/st0.rate*sr)+sr,sr);
@@ -2358,7 +2358,7 @@ async function exportMp3(){
     if(navigator.canShare&&navigator.canShare({files:[file]})){ const b=document.createElement("button"); b.textContent=tr("Share…"); b.onclick=()=>navigator.share({files:[file]}).catch(()=>{}); out.appendChild(b); }
     window.__lastMp3={blob,name};
   }catch(e){ out.textContent=tr("Export failed: {0}",e&&e.message||e); }
-  exporting=false;
+  exporting=false; $("song").disabled=false;
   await loadSong(title);                                          // restore the live engine
 }
 $("export").onclick=exportMp3;
