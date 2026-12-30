@@ -218,7 +218,7 @@ body[data-tab="mix"] #pane-mix,body[data-tab="click"] #pane-click,body[data-tab=
 </head>
 <body>
 <header id="top">
-<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 111</span></span></h1>
+<h1><span class="ttl">Band Utility MJ</span><span class="hr"><select id="lang" aria-label="Language"></select><button id="guideBtn">How to use</button><span class="ver">Ver 112</span></span></h1>
 <div class="srow"><select id="song" aria-label="Song"><option value="" disabled selected>Choose a song…</option><option value="__free__">Free recording (no song)</option></select><button class="pick blink" id="pick">Load audio</button></div>
 <div class="tabs" role="tablist"><button role="tab" data-tab="mix" aria-selected="true">Mix</button><button role="tab" data-tab="click" aria-selected="false">Click</button><button role="tab" data-tab="rec" aria-selected="false">Rec</button><button role="tab" data-tab="songs" aria-selected="false">Songs</button><button role="tab" data-tab="tool" aria-selected="false">Tool</button></div>
 </header>
@@ -1540,7 +1540,7 @@ $("lcDel").onclick=()=>{
 $("lcSnap").onchange=()=>{ if(state){ state.lcsn=$("lcSnap").checked; saveState(); } };
 
 // ---- 音声エンジン ----
-let wUrl=null;
+let wUrl=null, silentA=null;
 function workletUrl(){ if(!wUrl) wUrl=URL.createObjectURL(new Blob([$("worklet").textContent],{type:"text/javascript"})); return wUrl; }
 async function ensureEngine(){
   if(!ctx){
@@ -1549,13 +1549,14 @@ async function ensureEngine(){
     { const c=ctx; dlog(tr("Sound output made ({0})",c.state));
       c.onstatechange=()=>{ if(c!==ctx) return; dlog(tr("Sound output: {0}",c.state));
         if(c.state!=="running"&&playing&&!rec) setTimeout(()=>{ if(c===ctx&&c.state!=="running"&&playing&&!rec&&!document.hidden) soundStopped(); },600); }; }
-    // 古いiOS向け: 消音スイッチ対策に無音のaudioを鳴らす
-    try{
+    // 古いiOS向け: 消音スイッチ対策に無音のaudioを鳴らす(1つだけ作り、作り直しのときは同じものを鳴らす)
+    try{ if(!silentA){
       const n=4410,b=new ArrayBuffer(44+n*2),v=new DataView(b);
       const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};
       w(0,"RIFF");v.setUint32(4,36+n*2,true);w(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
       v.setUint32(24,44100,true);v.setUint32(28,88200,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,n*2,true);
-      const a=new Audio(URL.createObjectURL(new Blob([b],{type:"audio/wav"})));a.loop=true;a.play().catch(()=>{});
+      silentA=new Audio(URL.createObjectURL(new Blob([b],{type:"audio/wav"})));silentA.loop=true; }
+      silentA.play().catch(()=>{});
     }catch(e){}
   }
   if(ctx.state!=="running"&&ctx.state!=="closed") await ctxResume();
@@ -2348,7 +2349,7 @@ async function loadSong(title){
 let exporting=false;
 async function exportMp3(){
   if(!loaded||exporting) return; exporting=true; preKill();
-  const title=cur, s=songs.get(title), st0=state, m0=meta, sr=ctx.sampleRate, out=$("exportOut");
+  const title=cur, s=songs.get(title), st0=state, m0=meta, sr=ctx.sampleRate, N0=songN, out=$("exportOut");
   node.port.postMessage({type:"pause"}); playing=false; $("play").textContent=tr("Play"); setEnabled(false); $("song").disabled=true; out.textContent=tr("Rendering…");   // the song cannot be changed meanwhile
   try{
     node.port.postMessage({type:"clear"}); loaded=false;          // free the live engine's memory while rendering
@@ -2369,6 +2370,7 @@ async function exportMp3(){
       const buf=await oc.decodeAudioData(await s.files.mix.arrayBuffer()); const r=await mixPrepare(buf,st0.key);
       on.port.postMessage({type:"mix",m:r.m,s:r.s,b:r.b},[r.m.buffer,r.s.buffer,r.b.buffer]);
     }
+    let tk=null; if(st0.tsel!=null){ tk=await takeData(title,st0.tsel,sr,N0); if(tk) on.port.postMessage({type:"stem",i:3,data:tk.q,off:tk.lead},[tk.q.buffer]); }   // the selected Take, as heard
     { const cm=clicksMsg(m0.click_times_sec,st0,sr); on.port.postMessage(cm,[cm.times.buffer,cm.acc.buffer]); }
     on.port.postMessage({type:"cdelay",v:st0.cdelay/1000*sr}); on.port.postMessage({type:"chard",v:st0.chard}); on.port.postMessage(mutesMsg(st0,sr));
     on.port.postMessage({type:"gains",g:gainsArr()}); on.port.postMessage({type:"cancel",v:st0.kc?1:0}); on.port.postMessage({type:"rmode",v:st0.r}); on.port.postMessage({type:"rate",v:st0.rate});
@@ -2386,7 +2388,7 @@ async function exportMp3(){
     }
     const d=enc.flush(); if(d.length) parts.push(new Uint8Array(d));
     const blob=new Blob(parts,{type:"audio/mpeg"});
-    const name=`${title.replace(/_/g," ").replace(/[\\/:*?"<>|]/g,"")} 2mix ${(m0.bpm*st0.rate).toFixed(1)}BPM${st0.r?" R":""}${st0.key?" key"+keyStr(st0.key):""}.mp3`;
+    const name=`${title.replace(/_/g," ").replace(/[\\/:*?"<>|]/g,"")} 2mix ${(m0.bpm*st0.rate).toFixed(1)}BPM${st0.r?" R":""}${st0.key?" key"+keyStr(st0.key):""}${tk&&gainsArr()[3]>0?" take"+st0.tsel:""}.mp3`;
     const url=URL.createObjectURL(blob);
     out.innerHTML=""; const a=document.createElement("a"); a.href=url; a.download=name; a.textContent=tr("Save {0} ({1} MB)",name,(blob.size/1048576).toFixed(1)); a.style.cssText="display:block;margin:8px 0;font-weight:700;color:var(--accent)"; out.appendChild(a);
     const file=new File([blob],name,{type:"audio/mpeg"});
@@ -2444,14 +2446,20 @@ function saveTakesMeta(title,m){ try{ localStorage.setItem(TKEY(title),JSON.stri
 const LKEY=t=>"rehearsal-mixer-pwa-lrec:"+t;   // the list recording of a song (audio in the takes database under "song|L")
 function lrecGet(t){ try{ return JSON.parse(localStorage.getItem(LKEY(t))||"null"); }catch(e){ return null; } }
 function lrecSet(t,m){ try{ localStorage.setItem(LKEY(t),JSON.stringify(m)); }catch(e){} }
-// Put take n of this song into the engine as the Take part (slot 3). Floats are clamped to 16 bit here (the iPhone mic can exceed full scale)
-async function sendTake(title,n){
-  let v; try{ v=await ttx("readonly",s=>s.get(title+"|"+n)); }catch(e){ return false; }
-  if(!v||title!==cur||!node) return false;
-  const sr=ctx.sampleRate, src=new Float32Array(v.d), off=Math.round(v.t0*sr), lead=Math.max(0,-off), q=new Int16Array(songN+lead);   // lead: the part before the song start (the engine reads the Take shifted by lead)
-  const len=Math.min(songN-off,Math.floor(src.length*sr/v.sr));
+// Take n of this song as the Take part (slot 3) at sample rate sr for a song N samples long. Floats are clamped to 16 bit here (the iPhone mic can exceed full scale)
+async function takeData(title,n,sr,N){
+  let v; try{ v=await ttx("readonly",s=>s.get(title+"|"+n)); }catch(e){ return null; }
+  if(!v) return null;
+  const src=new Float32Array(v.d), off=Math.round(v.t0*sr), lead=Math.max(0,-off), q=new Int16Array(N+lead);   // lead: the part before the song start (the engine reads the Take shifted by lead)
+  const len=Math.min(N-off,Math.floor(src.length*sr/v.sr));
   for(let j=0;j<len;j++){ const x=v.sr===sr?src[j]:src[Math.floor(j*v.sr/sr)]; q[off+lead+j]=Math.max(-32768,Math.min(32767,Math.round(x*32767))); }
-  node.port.postMessage({type:"stem",i:3,data:q,off:lead},[q.buffer]);
+  return {q,lead};
+}
+async function sendTake(title,n){
+  if(title!==cur||!node) return false;
+  const r=await takeData(title,n,ctx.sampleRate,songN);
+  if(!r||title!==cur||!node) return false;
+  node.port.postMessage({type:"stem",i:3,data:r.q,off:r.lead},[r.q.buffer]);
   return true;
 }
 function renderTakes(){
